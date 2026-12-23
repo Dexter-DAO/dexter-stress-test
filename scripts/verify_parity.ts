@@ -6,16 +6,14 @@ import { runThreeRegimeComparison } from "../src/engine/simulationEngine";
 import type { RegimeId } from "../src/engine/types";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const thesisRoot = process.env.DEXTER_THESIS_PATH ?? path.resolve(here, "../../dexter-thesis");
-const pyJsonPath = path.resolve(
-  thesisRoot,
-  "research/economic-organization/ai-infrastructure-financing/tracks/track15-full-architecture-recalibration/results/track15_3_ex_ante_ai_forecast.json"
-);
-if (!fs.existsSync(pyJsonPath)) {
-  throw new Error(
-    `Python parity fixture not found at ${pyJsonPath}. Set DEXTER_THESIS_PATH to a local checkout of Dexter-DAO/dexter-thesis.`
-  );
-}
+const bundledFixture = path.resolve(here, "parity-reference-track15.3-v3.1.json");
+const thesisFixture = process.env.DEXTER_THESIS_PATH
+  ? path.resolve(
+      process.env.DEXTER_THESIS_PATH,
+      "research/economic-organization/ai-infrastructure-financing/tracks/track15-full-architecture-recalibration/results/track15_3_ex_ante_ai_forecast.json"
+    )
+  : null;
+const pyJsonPath = thesisFixture && fs.existsSync(thesisFixture) ? thesisFixture : bundledFixture;
 const py = JSON.parse(fs.readFileSync(pyJsonPath, "utf-8"));
 
 let maxLossDiff = 0;
