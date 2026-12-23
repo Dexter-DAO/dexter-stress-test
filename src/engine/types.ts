@@ -80,6 +80,8 @@ export interface YearlyFrame {
   phiDilCubic: number;
   hY: number;
   anthCashEoyUsdB: number;
+  readonly anthCashStartUsdB: number;
+  readonly escrowRetentionRatio: number;
   avgoLiqEoyUsdB: number;
   nvdaLiqEoyUsdB: number;
   orclCashEoyUsdB: number;

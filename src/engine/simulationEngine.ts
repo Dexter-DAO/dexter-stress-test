@@ -1440,6 +1440,8 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
       phiDilCubic: Number(sp.phiDil.toFixed(4)),
       hY: Number(hY.toFixed(3)),
       anthCashEoyUsdB: Number(anthropicFlCash.toFixed(1)),
+      anthCashStartUsdB: anthCashStart,
+      escrowRetentionRatio: escrowRetY,
       avgoLiqEoyUsdB: Number(avgoLiq.toFixed(1)),
       nvdaLiqEoyUsdB: Number(nvdaLiq.toFixed(1)),
       orclCashEoyUsdB: Number(oracleCash.toFixed(1)),

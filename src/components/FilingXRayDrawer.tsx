@@ -26,20 +26,20 @@ function ChipBridge({ frame, result }: Pick<DrawerProps, "frame" | "result">) {
       <p>
         The bar shows {frame.year} stress (hY). The tick marks h* for {frame.year}
         {frame.year === lastYear ? " alone, the final model year" : ` and ${frame.year + 1}`}.
-        {" "}The top ribbon uses the lower of the two annual thresholds in each peak window.
+        {" "}Only the issuer in its test window is highlighted. The top ribbon uses each window’s lower threshold.
       </p>
       {([
-        ["AVGO", avgoHStar, "FY27-28", result.avgoFy28HStar],
-        ["NVDA", nvdaHStar, "FY29-30", result.nvdaPostFy29HStar],
-      ] as const).map(([ticker, h, window, minimum]) => (
+        ["AVGO", avgoHStar, "FY27-28", result.avgoFy28HStar, frame.year === 2027 || frame.year === 2028],
+        ["NVDA", nvdaHStar, "FY29-30", result.nvdaPostFy29HStar, frame.year === 2029 || frame.year === 2030],
+      ] as const).map(([ticker, h, window, minimum, active]) => (
         <div className="threshold" key={ticker}>
           <div>
             <strong>{ticker}</strong>
-            <span className={hY > h ? "adverse" : "positive"}>hY {hY.toFixed(3)}</span>
+            <span className={!active ? "" : hY > h ? "adverse" : "positive"}>hY {hY.toFixed(3)}</span>
             <span>h* {h.toFixed(3)}</span>
           </div>
           <div className="meter" aria-hidden="true">
-            <i className={hY > h ? "adverse" : "positive"} style={{ width: `${hY / scale * 100}%` }} />
+            <i className={!active ? "" : hY > h ? "adverse" : "positive"} style={{ width: `${hY / scale * 100}%` }} />
             <b style={{ left: `${h / scale * 100}%` }} />
           </div>
           <p className="window-min">Ribbon · {window} min h* <b>{minimum.toFixed(3)}</b></p>

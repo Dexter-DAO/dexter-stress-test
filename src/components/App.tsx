@@ -1,8 +1,9 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { defaultParamsFromPreset } from "../engine/edgarData";
 import { runThreeRegimeComparison } from "../engine/simulationEngine";
 import type { RegimeId, SectorId } from "../engine/types";
-import ContagionCanvas3D from "../scene/ContagionCanvas3D";
+import ContagionCanvas3D, { type CaptureScene } from "../scene/ContagionCanvas3D";
+import type { CameraView } from "../scene/layout";
 import ControlDock from "./ControlDock";
 import FilingXRayDrawer from "./FilingXRayDrawer";
 import GuidedTour, { beats } from "./GuidedTour";
@@ -20,8 +21,8 @@ const compact = () => window.matchMedia(compactView).matches;
 
 // Keep the scene's layout measurements out of the synchronous KPI update.
 // Defer the frame and its backing comparison together, never pointer inputs.
-function Network({ frame, comparison, activeRegime, ...interactions }: ComponentProps<typeof ContagionCanvas3D>) {
-  const snapshot = useMemo(() => ({ frame, comparison, activeRegime }), [frame, comparison, activeRegime]);
+function Network({ frame, comparison, result, ...interactions }: ComponentProps<typeof ContagionCanvas3D>) {
+  const snapshot = useMemo(() => ({ frame, comparison, result }), [frame, comparison, result]);
   const deferred = useDeferredValue(snapshot);
   return <Scene {...deferred} {...interactions} />;
 }
@@ -31,6 +32,8 @@ export default function App() {
   const [params, setParams] = useState(initial.params);
   const [regime, setRegime] = useState<RegimeId>(initial.regime);
   const [year, setYear] = useState<number>(initial.year);
+  const [view, setView] = useState<CameraView>(initial.view);
+  const capture = useRef<CaptureScene | null>(null);
   const [isPlaying, setPlaying] = useState(false);
   const [selected, setSelected] = useState<SectorId | null>(initial.sector);
   const [hovered, setHovered] = useState<SectorId | null>(null);
@@ -46,7 +49,7 @@ export default function App() {
   const comparison = useMemo(() => runThreeRegimeComparison(params), [params]);
   const result = comparison[regimes.find(r => r.id === regime)!.result];
   const frame = result.yearlyTrace[year - firstYear];
-  const link = useMemo(() => permalink(params, regime, year, selected), [params, regime, year, selected]);
+  const link = useMemo(() => permalink(params, regime, year, selected, view), [params, regime, year, selected, view]);
 
   useEffect(() => {
     // Coalesce drag events to stay under mobile browsers' History API quota.
@@ -71,6 +74,21 @@ export default function App() {
     setHovered(null);
     if (sector && compact()) setCollapsed(true);
   }, []);
+
+  const changeView = useCallback((next: CameraView) => {
+    setView(next);
+    setSelected(null);
+    setHovered(null);
+  }, []);
+
+  function breakBroadcom() {
+    setPlaying(false);
+    setParams(defaultParamsFromPreset("T2_2028_2029_Credit_Crunch", "cf1_micro_only"));
+    setYear(2028);
+    setRegime("cf1_micro_only");
+    setView("diorama");
+    select("chipmakers_oems");
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -98,6 +116,7 @@ export default function App() {
     setParams({ ...defaultParamsFromPreset("T2_2028_2029_Credit_Crunch"), anthropicIpoMode: mode });
     setRegime(regime);
     setYear(year);
+    setView(beats[index].view ?? "diorama");
     setSelected(sector);
     setHovered(null);
     setTour(index);
@@ -122,7 +141,10 @@ export default function App() {
         <Network
           frame={frame}
           comparison={comparison}
-          activeRegime={regime}
+          result={result}
+          view={view}
+          onView={changeView}
+          captureRef={capture}
           selectedSector={selected}
           hoveredSector={hovered}
           onSelectSector={select}
@@ -157,6 +179,7 @@ export default function App() {
       {!touring && <ControlDock
         params={params}
         onChange={setParams}
+        onBreakBroadcom={breakBroadcom}
         result={result}
         frame={frame}
         selected={selected}
@@ -187,13 +210,16 @@ export default function App() {
         }}
       />
       <footer className="attribution">
-        60 Documents Across 51 SEC Filings · Model by Dexter (<a href="https://dexter.cash" target="_blank" rel="noreferrer">dexter.cash</a>)
+        <span>Track 15.3 v3.1 · Zero-Lookahead</span>
+        <span>60 Documents / 51 SEC Filings · <a href="https://dexter.cash" target="_blank" rel="noreferrer">Dexter</a></span>
       </footer>
       {modal === "monte-carlo" && <MonteCarloModal onClose={() => setModal(null)} />}
       {modal === "share" && (
         <ShareModal
           params={params}
           year={year}
+          camera={view}
+          captureRef={capture}
           result={result}
           baseline={comparison.baseline}
           onClose={() => setModal(null)}

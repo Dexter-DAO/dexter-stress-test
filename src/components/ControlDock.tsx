@@ -1,4 +1,4 @@
-import { Check, PanelLeftClose, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Check, PanelLeftClose, RotateCcw, SlidersHorizontal, Unplug } from "lucide-react";
 import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTOR_LABELS, SECTORS } from "../engine/edgarData";
 import type { SectorId, SimulationInputParams, SimulationResult, YearlyFrame } from "../engine/types";
 import { ipoModes, sliders, sliderValue, stressColor, type Slider } from "./model";
@@ -6,6 +6,7 @@ import { ipoModes, sliders, sliderValue, stressColor, type Slider } from "./mode
 interface DockProps {
   params: SimulationInputParams;
   onChange: (params: SimulationInputParams) => void;
+  onBreakBroadcom: () => void;
   result: SimulationResult;
   frame: YearlyFrame;
   selected: SectorId | null;
@@ -78,14 +79,14 @@ function StressSlider({ slider, value, initial, onChange }: SliderProps) {
 }
 
 export default function ControlDock({
-  params, onChange, result, frame, selected, hovered, onSelect, onHover, collapsed, onToggle,
+  params, onChange, onBreakBroadcom, result, frame, selected, hovered, onSelect, onHover, collapsed, onToggle,
 }: DockProps) {
   const defaults = defaultParamsFromPreset(params.scenarioId === "custom" ? undefined : params.scenarioId);
   const update = (patch: Partial<SimulationInputParams>) => onChange({ ...params, ...patch });
   if (collapsed) {
     return (
-      <button className="dock-launch panel" aria-expanded={false} onClick={onToggle}>
-        <SlidersHorizontal size={16} /> Stress controls
+      <button className="dock-launch panel" aria-label="Stress controls" aria-expanded={false} onClick={onToggle}>
+        <SlidersHorizontal size={16} /> <span>Stress controls</span>
       </button>
     );
   }
@@ -118,6 +119,13 @@ export default function ControlDock({
               </button>
             );
           })}
+        </div>
+        <div className="challenge">
+          <button onClick={onBreakBroadcom} aria-label="Break Broadcom" aria-describedby="challenge-result"
+            title="Load T2 Credit Crunch, Micro-Only, 2028, 1.00x revenue">
+            <Unplug size={15} />Break Broadcom<ArrowUpRight size={15} />
+          </button>
+          <p id="challenge-result">0.95x survives · 1.00x breaches · 1.05x survives</p>
         </div>
         <section className="ipo-group" aria-label="Anthropic IPO burn switch">
           <h3>Anthropic Nov 2026 IPO burn</h3>

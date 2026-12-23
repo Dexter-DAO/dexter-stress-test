@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { Check, Copy, Download, Link2 } from "lucide-react";
+import type { CaptureScene } from "../scene/ContagionCanvas3D";
 import ResearchDialog from "./ResearchDialog";
-import { describeView, renderShareCard, type ShareView } from "./shareCard";
+import { art, describeView, renderShareCard, type ShareView } from "./shareCard";
 
 type CopyTarget = "permalink" | "post";
 type Preview = { url: string; hasScene: boolean };
@@ -17,7 +18,8 @@ function hasFrame(canvas: HTMLCanvasElement) {
   return ctx.getImageData(0, 0, 32, 18).data.some((v, i) => i % 4 !== 3 && v > 20);
 }
 
-export default function ShareModal(props: ShareView & { onClose: () => void }) {
+export default function ShareModal(props: ShareView & { captureRef: RefObject<CaptureScene | null>; onClose: () => void }) {
+  const { captureRef } = props;
   const [link] = useState(() => window.location.href);
   const [view] = useState(() => describeView(props, link));
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -37,12 +39,10 @@ export default function ShareModal(props: ShareView & { onClose: () => void }) {
     let url = "";
     const failed = () => setPreview({ url: "", hasScene: false });
     function capture() {
-      const source = document.querySelector<HTMLCanvasElement>('canvas[data-observatory-canvas="true"]')
-        || document.querySelector("canvas");
       try {
-        // Read after the renderer's RAF, before WebGL discards its drawing buffer.
-        const hasScene = !!source && hasFrame(source);
-        if (source && !hasScene && ++attempts < 3) {
+        const source = captureRef.current?.(art.width, art.height) ?? null;
+        const hasScene = !!source && hasFrame(source.canvas);
+        if (!hasScene && ++attempts < 3) {
           frame = requestAnimationFrame(capture);
           return;
         }
@@ -65,7 +65,7 @@ export default function ShareModal(props: ShareView & { onClose: () => void }) {
       cancelAnimationFrame(frame);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [view]);
+  }, [view, captureRef]);
 
   async function copy(target: CopyTarget) {
     setManual(null);

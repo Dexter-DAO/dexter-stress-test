@@ -22,12 +22,12 @@ export default function TopHeader({ regime, onRegime, onOpen, touring, onTour }:
           <path d="M3 18h14" stroke="var(--accent)" />
         </svg>
         <div>
-          <h1>stress.dexter.cash</h1>
-          <p>The 2027 AI Buildout Stress Test · 60 Documents Across 51 SEC Filings</p>
+          <h1>AI Buildout Stress Test</h1>
+          <p>stress.dexter.cash · 2026–2032</p>
         </div>
       </div>
       <div className="regime-switch" role="group" aria-label="Credit architecture">
-        {regimes.map(({ id, detail, label }) => {
+        {regimes.map(({ id, detail, label, short }) => {
           const Icon = icons[id];
           return (
             <button
@@ -39,22 +39,23 @@ export default function TopHeader({ regime, onRegime, onOpen, touring, onTour }:
             >
               <Icon size={17} />
               <span>{label}</span>
+              {id !== "baseline" && <small>{short}</small>}
             </button>
           );
         })}
       </div>
       <div className="header-actions">
         <button className="tour-launch" title="Guided Tour" aria-label="Guided Tour" aria-expanded={touring} onClick={onTour}>
-          <Compass size={16} /><span>Guided Tour</span>
+          <Compass size={16} /><span>Tour</span>
         </button>
         <button title="500-Path Monte Carlo" aria-label="500-Path MC" aria-haspopup="dialog" onClick={() => onOpen("monte-carlo")}>
-          <ChartNoAxesColumn size={16} /><span>500-Path MC</span>
+          <ChartNoAxesColumn size={16} /><span>Monte Carlo</span>
         </button>
         <button title="2027 EDGAR Watchlist" aria-label="2027 Watchlist" aria-haspopup="dialog" onClick={() => onOpen("watchlist")}>
-          <CalendarDays size={15} /><span>2027 Watchlist</span>
+          <CalendarDays size={15} /><span>Watchlist</span>
         </button>
         <button className="share" title="Share Link" aria-label="Share Link" aria-haspopup="dialog" onClick={() => onOpen("share")}>
-          <Link2 size={16} /><span>Share Link</span>
+          <Link2 size={16} /><span>Share</span>
         </button>
       </div>
     </header>

@@ -64,7 +64,7 @@ export default function TelemetryRibbon({ result, baseline, onSelect, onCompare 
         <span className="metric-label">Peak NAIC Insurer Drain <ArrowUpRight size={13} /></span>
         <span className="metric-row">
           <strong>{money(result.peakInsurerDrainUsdB)}</strong>
-          <span className={`badge ${c1 >= 8 ? "adverse" : c1 >= 2.8 ? "caution" : ""}`}>{c1.toFixed(2)}x C-1</span>
+          <span className={`badge ${c1 >= 8.64 ? "adverse" : c1 >= 3.25 ? "caution" : ""}`}>{c1.toFixed(2)}x C-1</span>
         </span>
       </button>
       {[

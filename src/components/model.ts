@@ -1,10 +1,11 @@
 import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTORS, YEARS } from "../engine/edgarData";
 import type { RegimeId, SectorId, SimulationInputParams, ThreeRegimeComparison } from "../engine/types";
+import type { CameraView } from "../scene/layout";
 
 export const regimes = [
-  { id: "baseline", result: "baseline", label: "Today's System", short: "Today", detail: "Baseline" },
-  { id: "cf1_micro_only", result: "cf1", label: "Fast Credit Only", short: "Fast Credit", detail: "Micro-only, no cap" },
-  { id: "cf2_full_dexter", result: "cf2", label: "Dexter Conserved (2027+)", short: "Dexter", detail: "Full conserved rail" },
+  { id: "baseline", result: "baseline", label: "Baseline", short: "Today", detail: "Today's system" },
+  { id: "cf1_micro_only", result: "cf1", label: "Micro-Only", short: "CF1", detail: "CF1 · Fast credit without an exposure cap" },
+  { id: "cf2_full_dexter", result: "cf2", label: "Full Dexter", short: "CF2", detail: "CF2 · Conserved guarantees from 2027" },
 ] as const satisfies ReadonlyArray<{
   id: RegimeId;
   result: keyof ThreeRegimeComparison;
@@ -46,6 +47,8 @@ export function readView(search: string) {
   const regime = regimes.find(r => r.id === q.get("r"))?.id ?? "baseline";
   const year = YEARS.find(y => String(y) === q.get("y")) ?? 2028;
   const sector = SECTORS.find(s => s === q.get("sector")) ?? null;
+  const camera = q.get("view");
+  const view: CameraView = camera === "map" || camera === "basement" ? camera : "diorama";
   for (const slider of sliders) {
     const raw = q.get(slider.query)?.trim();
     if (raw && Number.isFinite(Number(raw))) {
@@ -57,17 +60,18 @@ export function readView(search: string) {
   params.bondMarketsClosed2829 = flag("bonds", params.bondMarketsClosed2829);
   params.exportShock = flag("exp", params.exportShock);
   params.anthropicIpoMode = ipoModes.find(m => m.id === q.get("anth"))?.id ?? "pre_ipo";
-  return { params, regime, year, sector };
+  return { params, regime, year, sector, view };
 }
 
 export function permalink(
-  params: SimulationInputParams, regime: RegimeId, year: number, sector: SectorId | null,
+  params: SimulationInputParams, regime: RegimeId, year: number, sector: SectorId | null, view: CameraView = "diorama",
 ) {
   const url = new URL(window.location.href);
   const q = url.searchParams;
   q.set("s", params.scenarioId.split("_")[0]);
   q.set("r", regime);
   q.set("y", String(year));
+  q.set("view", view);
   for (const { key, query } of sliders) q.set(query, String(params[key]));
   q.set("bonds", params.bondMarketsClosed2829 ? "1" : "0");
   q.set("exp", params.exportShock ? "1" : "0");

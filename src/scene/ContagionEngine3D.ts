@@ -1,169 +1,130 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { SECTOR_LABELS, SECTORS } from "../engine/edgarData";
-import type { ArcFlowTelemetry, RegimeId, SectorId } from "../engine/types";
+import type { ArcFlowTelemetry, SectorId } from "../engine/types";
+import { money } from "../components/model";
 import type { ContagionCanvas3DProps } from "./ContagionCanvas3D";
 import { ArcFlows } from "./arcFlows";
-import { LAYOUT, SectorNode } from "./nodeGeometries";
-import { dustFragment, dustVertex, floorFragment, planeVertex, skyFragment, skyVertex } from "./shaders";
+import { BrandAtlas } from "./brandAtlas";
+import { compose, focalLength, labelAnchor, labelBelow, setLens, type Pose, type ScenePhoto } from "./camera";
+import { Finishes } from "./fabrication";
+import { cumulativeLoss, LAYOUT, TABLE } from "./layout";
+import { billionsPerUnit, LossBasement } from "./lossBasement";
+import { District } from "./nodeGeometries";
+import { PrintPass } from "./printPass";
+import { contactShadows, draftingTable, lightStudio, softboxes } from "./studio";
 
 const { clamp, lerp } = THREE.MathUtils;
-const home = new THREE.Vector3(0, 1.72, -.12);
-const wavePalette: Record<RegimeId, [string, string]> = {
-  baseline: ["#70D9FF", "#8CA8CC"],
-  cf1_micro_only: ["#FF355E", "#AE5BFF"],
-  cf2_full_dexter: ["#12D59B", "#FFC446"],
-};
-const dollars = (n: number) => `$${n.toFixed(1)}B`;
-const pct = (n: number) => `${Math.round(n * 100)}%`;
-
-function arcStatus(arc: ArcFlowTelemetry, regime: RegimeId) {
-  if (arc.isGuaranteeArc && regime === "cf2_full_dexter") return "Conserved";
-  if (arc.isGuaranteeArc && regime === "cf1_micro_only") return "Dilution Stress";
-  return arc.stress >= .65 ? "Stressed" : "Active";
-}
-
-function atmosphere(scene: THREE.Scene) {
-  const uniforms = {
-    uTime: { value: 0 }, uDpr: { value: 1 }, uStorm: { value: 0 }, uRail: { value: 0 },
-    uCenter: { value: new THREE.Vector2(.5, .5) },
-    uFlip: { value: 1 }, uCrest: { value: new THREE.Color() }, uWake: { value: new THREE.Color() },
-  };
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    vertexShader: skyVertex, fragmentShader: skyFragment, uniforms, depthWrite: false, depthTest: false,
-  }));
-  sky.frustumCulled = false;
-  sky.renderOrder = -10;
-  const additive = { uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShaderMaterial({
-    ...additive, vertexShader: planeVertex, fragmentShader: floorFragment,
-  }));
-  floor.rotation.x = -Math.PI / 2;
-  const positions = new Float32Array(2200 * 3);
-  // Stable seeds keep the historical field identical across comparisons and remounts.
-  let seed = 1427;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = (random() - .5) * 32;
-    positions[i + 1] = random() * 9;
-    positions[i + 2] = (random() - .5) * 26;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const dust = new THREE.Points(geometry, new THREE.ShaderMaterial({
-    ...additive, vertexShader: dustVertex, fragmentShader: dustFragment,
-  }));
-  scene.add(sky, floor, dust);
-  return uniforms;
-}
+const pct = (value: number) => `${Math.round(value * 100)}%`;
+const slab = new THREE.Box3(new THREE.Vector3(-TABLE.width / 2, -TABLE.thickness, -TABLE.depth / 2),
+  new THREE.Vector3(TABLE.width / 2, 0, TABLE.depth / 2));
 
 interface Tag {
   id: SectorId;
-  node: SectorNode;
+  district: District;
   element: HTMLButtonElement;
+  leader: SVGLineElement;
   x: number;
   y: number;
-  depth: number;
   width: number;
   height: number;
-  labelX: number;
-  labelY: number;
   visible: boolean;
-  priority: number;
+}
+
+interface Hit {
+  sector: SectorId | null;
+  arc: ArcFlowTelemetry | null;
+  name?: string;
+  year?: number;
+  loss?: number;
 }
 
 export class ContagionEngine3D {
   private readonly scene = new THREE.Scene();
-  private readonly atmosphere = atmosphere(this.scene);
-  private readonly camera = new THREE.PerspectiveCamera(29, 1, .1, 230);
+  private readonly camera = new THREE.PerspectiveCamera(27, 1, .45, 3000);
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly composer: EffectComposer;
-  private readonly bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .65, .55, .42);
+  private readonly print: PrintPass;
+  private readonly atlas: BrandAtlas;
+  private readonly shadow: THREE.DirectionalLightShadow;
+  private readonly highlight: (id: SectorId | null) => void;
+  private probe: THREE.WebGLRenderTarget;
   private readonly controls: OrbitControls;
   private readonly flows = new ArcFlows();
+  private readonly basement = new LossBasement();
   private readonly tags: Tag[];
   private readonly tooltip: HTMLDivElement;
-  private readonly shell: HTMLElement | null;
+  private readonly shell: HTMLElement;
+  private readonly tools: HTMLElement;
   private readonly resizeObserver = new ResizeObserver(() => this.measure());
   private readonly layoutObserver = new MutationObserver(() => this.observeLayout());
   private readonly listeners = new AbortController();
   private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
-  private readonly sphere = new THREE.Sphere();
   private readonly scratch = new THREE.Vector3();
   private readonly orbit = new THREE.Spherical();
-  private readonly anchor = new THREE.Vector2();
-  private readonly goal = new THREE.Vector2();
-  private readonly bounds = { left: 0, right: 0, top: 0, bottom: 0 };
+  private readonly center = new THREE.Vector2();
+  private readonly bounds = { left: 0, right: 1, top: 0, bottom: 1 };
+  private pose!: Pose;
   private width = 0;
   private height = 0;
-  private focal = 1;
-  private pitch = .45;
-  private distance = 24;
+  private ratio = 1;
+  private unit = 25;
+  private profile: ReturnType<LossBasement["profile"]> = [];
   private manual = false;
   private suspended = false;
+  private dirty = true;
   private raf = 0;
   private last = 0;
-  private time = 0;
-  private motion = 0;
-  private flipStart = -Infinity;
-  private picked: SectorId | null = null;
-  private arcHover: string | null = null;
-  private clickedUntil = 0;
+  private nextFrame = 0;
+  private split = 0;
+  private seal = 0;
+  private transition = 0;
+  private flying = 0;
+  private hit: Hit | null = null;
   private down: { x: number; y: number; id: number } | null = null;
   private tooltipKey = "";
   private tipWidth = 0;
   private tipHeight = 0;
 
   constructor(
-    private readonly host: HTMLDivElement,
-    private readonly canvas: HTMLCanvasElement,
-    context: WebGL2RenderingContext,
-    private props: ContagionCanvas3DProps,
+    private readonly host: HTMLDivElement, private readonly canvas: HTMLCanvasElement,
+    context: WebGL2RenderingContext, private props: ContagionCanvas3DProps,
   ) {
-    this.shell = host.closest<HTMLElement>(".observatory");
+    this.shell = host.closest<HTMLElement>(".observatory") ?? host;
     this.tooltip = host.querySelector<HTMLDivElement>("[data-flow-tooltip]")!;
-    this.tags = SECTORS.map(id => {
-      const node = new SectorNode(id);
-      const element = host.querySelector<HTMLButtonElement>(`[data-sector="${id}"]`)!;
-      this.scene.add(node.group);
-      return { id, node, element, x: 0, y: 0, depth: 0, width: 0, height: 0,
-        labelX: 0, labelY: 0, visible: false, priority: 0 };
-    });
-    this.scene.add(this.flows.group);
+    this.tools = host.querySelector<HTMLElement>(".camera-tools")!;
     this.renderer = new THREE.WebGLRenderer({ canvas, context, preserveDrawingBuffer: true });
-    this.renderer.setClearColor("#05070B");
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(1, 1, false);
-    this.composer = new EffectComposer(this.renderer);
-    // The offscreen pass needs its own multisampling, independent of the canvas.
-    const samples = window.devicePixelRatio < 1.5 ? Math.min(4, this.renderer.capabilities.maxSamples) : 0;
-    this.composer.renderTarget1.samples = this.composer.renderTarget2.samples = samples;
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    // Keep bloom local to the conduits; wide mips otherwise tint the entire
-    // stage when several capital cliffs fire in the same year.
-    const falloff = [.78, .58, .32, .12, .028];
-    this.bloom.bloomTintColors.forEach((tint, i) => tint.setScalar(falloff[i]));
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
-    this.camera.position.set(0, 11, 21);
+    this.print = new PrintPass(this.renderer);
+    this.probe = softboxes(this.renderer);
+    this.scene.environment = this.probe.texture;
+    this.shadow = lightStudio(this.renderer, this.scene);
+    const m = new Finishes();
+    this.highlight = draftingTable(this.scene, m);
+    this.atlas = new BrandAtlas(this.renderer.capabilities.getMaxAnisotropy(), this.invalidate);
+    this.tags = SECTORS.map(id => {
+      const district = new District(id, m, this.atlas);
+      const element = host.querySelector<HTMLButtonElement>(`[data-sector="${id}"]`)!;
+      const leader = host.querySelector<SVGLineElement>(`[data-leader="${id}"]`)!;
+      this.scene.add(district.group);
+      return { id, district, element, leader, x: 0, y: 0, width: 0, height: 0, visible: false };
+    });
+    contactShadows(this.scene, this.tags.flatMap(tag => tag.district.actors));
+    this.atlas.mount(this.scene);
+    this.scene.add(this.flows.group, this.basement.group);
+    this.camera.position.set(0, 14, 25);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.copy(home);
-    this.controls.cursor.copy(home);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = .09;
-    this.controls.rotateSpeed = .47;
-    this.controls.panSpeed = .64;
-    this.controls.zoomSpeed = .76;
-    this.controls.minPolarAngle = .27;
-    this.controls.maxPolarAngle = 1.42;
-    this.controls.maxTargetRadius = 9;
+    this.controls.dampingFactor = .105;
+    this.controls.rotateSpeed = .44;
+    this.controls.panSpeed = .62;
+    this.controls.zoomSpeed = .78;
+    this.controls.minPolarAngle = .04;
+    this.controls.maxPolarAngle = Math.PI * .72;
+    this.controls.maxTargetRadius = 12;
+    this.controls.minDistance = 2.65;
     this.controls.addEventListener("start", this.beginOrbit);
+    this.controls.addEventListener("change", this.invalidate);
     const { signal } = this.listeners;
     canvas.addEventListener("pointerdown", this.pointerDown, { signal });
     canvas.addEventListener("pointermove", this.pointerMove, { signal });
@@ -173,256 +134,275 @@ export class ContagionEngine3D {
     canvas.addEventListener("webglcontextlost", this.contextLost, { signal });
     canvas.addEventListener("webglcontextrestored", this.contextRestored, { signal });
     window.addEventListener("resize", this.measure, { signal });
-    window.addEventListener("keydown", this.escape, { signal });
     document.addEventListener("visibilitychange", this.visibility, { signal });
-    if (this.shell) this.layoutObserver.observe(this.shell, {
-      attributes: true, attributeFilter: ["data-collapsed", "data-drawer"], childList: true,
+    this.layoutObserver.observe(this.shell, {
+      attributes: true, attributeFilter: ["data-collapsed","data-drawer","data-touring"], childList: true,
     });
-    this.observeLayout();
     this.applyFrame();
-    this.atmosphere.uStorm.value = Number(props.frame.activeRegime === "cf1_micro_only");
-    this.atmosphere.uRail.value = Number(props.frame.activeRegime === "cf2_full_dexter");
+    this.observeLayout();
     this.updateCamera(1);
+    this.tick(0, 1);
+    this.flying = this.transition = 0;
     this.visibility();
   }
 
   update(next: ContagionCanvas3DProps) {
     const prev = this.props;
     this.props = next;
-    // The pulse acknowledges a switch. Contract state still follows the model
-    // year, including the locked baseline in 2026.
-    if (prev.activeRegime !== next.activeRegime) {
-      const [crest, wake] = wavePalette[next.activeRegime];
-      this.atmosphere.uCrest.value.set(crest);
-      this.atmosphere.uWake.value.set(wake);
-      this.flipStart = performance.now();
-    }
     if (prev.frame !== next.frame || prev.comparison !== next.comparison) this.applyFrame();
-    if (prev.selectedSector !== next.selectedSector) {
-      this.arcHover = null;
-      this.manual = false;
-      this.measure();
+    if (prev.selectedSector !== next.selectedSector || prev.view !== next.view) this.recenter();
+    if (prev.hoveredSector !== next.hoveredSector || prev.selectedSector !== next.selectedSector) {
+      this.transition = Math.max(this.transition, .42);
+      this.tooltipKey = "";
     }
+    this.invalidate();
+  }
+
+  recenter() {
+    this.manual = false;
+    this.hit = null;
+    this.measure();
   }
 
   private applyFrame() {
-    const { comparison, frame } = this.props;
-    const trace = [...comparison.baseline.yearlyTrace, ...comparison.cf1.yearlyTrace, ...comparison.cf2.yearlyTrace];
-    // Use a common scale per sector so changing regime cannot rescale the dial.
-    for (const { node, id } of this.tags) {
-      const peak = Math.max(0, ...trace.map(row => row.sectorCashEoy[id]));
-      node.setFrame(frame, peak, comparison.baseline.gridCapGw);
-    }
+    const { frame, result, comparison } = this.props;
+    this.unit = billionsPerUnit(comparison);
+    for (const tag of this.tags) tag.district.setFrame(frame);
     this.flows.sync(frame.arcFlows);
+    this.basement.sync(result.yearlyTrace, frame.year, this.unit);
+    this.profile = this.basement.profile(comparison, this.unit);
+    this.transition = 1.05;
     this.tooltipKey = "";
-    this.measureTags();
+    if (this.hit?.year || this.hit?.arc) this.hit = null;
+    if (this.pose && this.props.view === "basement") this.fit();
   }
 
   private observeLayout() {
     this.resizeObserver.disconnect();
-    this.resizeObserver.observe(this.host);
-    this.tags.forEach(tag => this.resizeObserver.observe(tag.element));
-    this.shell?.querySelectorAll(".command-bar,.telemetry,.timeline,.control-dock,.xray")
-      .forEach(panel => this.resizeObserver.observe(panel));
+    for (const panel of [this.host, this.tools, ...this.shell.querySelectorAll(".telemetry,.xray")]) {
+      this.resizeObserver.observe(panel);
+    }
+    for (const tag of this.tags) this.resizeObserver.observe(tag.element);
     this.measure();
   }
 
-  private measureTags() {
+  // Read DOM geometry only on a resize or panel change. The canvas occupies
+  // just the model aperture; the dashboard never costs fill rate behind it.
+  private measure = () => {
+    const rect = this.host.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
+    const ratio = Math.min(Math.max(1.55, window.devicePixelRatio), 2.25, Math.sqrt(2_050_000 / (w*h)));
+    const resized = this.width !== w || this.height !== h;
+    if (resized || ratio !== this.ratio) {
+      this.width = w;
+      this.height = h;
+      this.ratio = ratio;
+      this.print.resize(w, h, ratio);
+    }
+    const panel = (selector: string) => this.shell.querySelector(selector)?.getBoundingClientRect();
+    const telemetry = panel(".telemetry"), drawer = panel(".xray");
+    const tour = Math.max(0, Math.ceil((telemetry?.bottom ?? 0) - rect.top + 6));
+    this.host.style.setProperty("--tour-space", `${tour}px`);
+    const sheet = drawer && window.innerWidth <= 515 && window.innerHeight > 540;
+    const bottom = sheet ? Math.max(90, Math.min(h, drawer.top - rect.top)) : h;
+    this.host.dataset.compact = String(w < 725 || bottom - tour < 390);
+    this.host.dataset.tiny = String(w < 475 || bottom - tour < 255);
+    const top = Math.max(0, this.tools.getBoundingClientRect().bottom - rect.top + 3);
+    this.bounds.top = Math.min(top, Math.max(0, bottom - 70));
+    this.bounds.bottom = Math.max(bottom, this.bounds.top + 70);
+    this.bounds.right = Math.max(w, 70);
     for (const tag of this.tags) {
       tag.width = tag.element.offsetWidth;
       tag.height = tag.element.offsetHeight;
     }
-  }
-
-  // Work in the canvas's own CSS pixels, including when the parent already crops
-  // the viewport. Measure overlays only on layout changes, never in the render loop.
-  private measure = () => {
-    const box = this.host.getBoundingClientRect();
-    const w = Math.max(1, Math.round(box.width)), h = Math.max(1, Math.round(box.height));
-    const dpr = Math.min(window.devicePixelRatio, 2);
-    if (dpr !== this.renderer.getPixelRatio()) {
-      this.renderer.setPixelRatio(dpr);
-      this.composer.setPixelRatio(dpr);
-    }
-    this.atmosphere.uDpr.value = dpr;
-    if (w !== this.width || h !== this.height) {
-      this.width = w;
-      this.height = h;
-      this.renderer.setSize(w, h, false);
-      this.composer.setSize(w, h);
-    }
-    const panel = (selector: string) => this.shell?.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
-    const rail = panel(".control-dock"), header = panel(".command-bar"), ribbon = panel(".telemetry");
-    const timeline = panel(".timeline"), drawer = panel(".xray");
-    const full = !this.shell && w >= window.innerWidth - 2 && h >= window.innerHeight - 2;
-    const left = rail && w > 1000 ? Math.max(0, rail.right - box.left) : full && w > 1000 ? 310 : 0;
-    const top = Math.max(0, (header?.bottom ?? 0) - box.top, (ribbon?.bottom ?? 0) - box.top, full ? 110 : 0);
-    const base = timeline ? Math.min(h, timeline.top - box.top) : full ? h - 80 : h;
-    const bottomSheet = drawer && w <= 515 && h > 540;
-    const right = drawer && !bottomSheet ? w - drawer.width - Math.max(0, box.right - drawer.right)
-      : !this.shell && this.props.selectedSector && w > 800 ? w - Math.min(410, w * .35) : w;
-    const bottom = bottomSheet ? Math.min(base, drawer.top - box.top) : base;
-    const safeW = Math.max(130, right - left), safeH = Math.max(130, bottom - top);
-    Object.assign(this.bounds, { left, top, right: left + safeW, bottom: top + safeH });
-    this.goal.set(left + safeW / 2, top + safeH / 2);
-    this.focal = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
-    this.host.dataset.compact = String(safeW < 650 || safeH < 400);
-    this.measureTags();
     this.tooltipKey = "";
-
-    // Spread outer stations in a panoramic aperture without stretching the architecture.
-    const aspect = (w - left) / Math.max(1, base - top);
-    const spread = clamp(aspect * .72, .80, 1.54);
-    this.flows.group.scale.x = spread;
-    this.pitch = clamp(.615 - .11 * aspect, .345, .555);
-    const sin = Math.sin(this.pitch), cos = Math.cos(this.pitch);
-    let distance = 6;
-    for (const tag of this.tags) {
-      const { at, radius } = LAYOUT[tag.id];
-      const p = tag.node.center;
-      p.x = at[0] * spread;
-      tag.node.group.position.x = p.x;
-      const depth = (p.y - home.y) * sin + (p.z - home.z) * cos;
-      const rise = (p.y - home.y) * cos - (p.z - home.z) * sin;
-      const padX = Math.max(55, (w - left) / 2 - 13);
-      const padY = Math.max(40, (base - top) / 2 - tag.height - 15);
-      distance = Math.max(distance, depth + this.focal * (Math.abs(p.x) + radius * 1.16) / padX,
-        depth + this.focal * (Math.abs(rise) + radius * 1.09) / padY);
+    this.fit();
+    if (this.manual && resized) {
+      this.center.set(w / 2, (this.bounds.top + this.bounds.bottom) / 2);
+      setLens(this.camera, this.center, w, h);
     }
-    this.distance = distance;
-    this.controls.minDistance = 4.2;
-    this.controls.maxDistance = Math.max(50, distance * 1.85);
+    this.invalidate();
   };
 
+  private fit() {
+    const { view, selectedSector } = this.props;
+    this.pose = compose(view, selectedSector, this.height, this.bounds, this.profile);
+    this.controls.maxDistance = Math.max(72, this.pose.orbit.radius * 2.4);
+    if (!this.manual) this.flying = 1.1;
+  }
+
   private updateCamera(alpha: number) {
-    const selected = this.props.selectedSector;
-    this.anchor.lerp(this.goal, alpha);
-    const { left, right, top, bottom } = this.bounds;
     if (!this.manual) {
-      const target = this.tags.find(tag => tag.id === selected)?.node.center ?? home;
-      const distance = selected ? Math.max(6.5, 5.1 * this.focal / Math.min(right-left, bottom-top)) : this.distance;
-      const angle = (selected ? .18 : 0) + .011 * Math.sin(this.motion * .24);
-      const orbit = this.orbit.setFromVector3(this.scratch.subVectors(this.camera.position, this.controls.target));
-      const delta = angle - orbit.theta;
-      orbit.theta += Math.atan2(Math.sin(delta), Math.cos(delta)) * alpha;
-      orbit.phi = lerp(orbit.phi, Math.PI / 2 - (selected ? .43 : this.pitch), alpha);
-      orbit.radius = lerp(orbit.radius, distance * (1 + .0026 * Math.sin(this.motion * .49)), alpha);
+      const { orbit: destination, target, center, fov } = this.pose;
+      const spherical = this.orbit.setFromVector3(this.scratch.subVectors(this.camera.position, this.controls.target));
+      const angle = destination.theta - spherical.theta;
+      spherical.theta += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
+      spherical.phi = lerp(spherical.phi, destination.phi, alpha);
+      // Interpolate the visual scale rather than the raw radius during the
+      // near-orthographic map transition, so the board stays in frame.
+      const scale = spherical.radius / focalLength(1, this.camera.fov);
+      this.camera.fov = lerp(this.camera.fov, fov, alpha);
+      spherical.radius = lerp(scale, destination.radius / focalLength(1, fov), alpha) * focalLength(1, this.camera.fov);
       this.controls.target.lerp(target, alpha);
-      this.camera.position.setFromSpherical(orbit).add(this.controls.target);
-    }
-    this.camera.setViewOffset(this.width, this.height, this.width / 2 - this.anchor.x,
-      this.height / 2 - this.anchor.y, this.width, this.height);
-    this.atmosphere.uCenter.value.set(this.anchor.x / this.width, 1 - this.anchor.y / this.height);
-    this.controls.update();
+      this.camera.position.setFromSpherical(spherical).add(this.controls.target);
+      this.center.lerp(center, alpha);
+      this.camera.lookAt(this.controls.target);
+      setLens(this.camera, this.center, this.width, this.height);
+    } else this.controls.update();
     this.camera.updateMatrixWorld();
+  }
+
+  private tick(dt: number, alpha: number) {
+    const { hoveredSector, selectedSector, frame } = this.props;
+    const focus = hoveredSector ?? selectedSector;
+    const regime = frame.activeRegime;
+    this.split = lerp(this.split, Number(regime === "cf1_micro_only"), alpha);
+    this.seal = lerp(this.seal, Number(regime === "cf2_full_dexter"), alpha);
+    for (const tag of this.tags) {
+      if (tag.district.tick(alpha)) this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.basement.tick(alpha);
+    this.highlight(focus);
+    this.flows.tick(dt, alpha, this.split, this.seal, focus, this.hit?.arc?.id ?? null);
+  }
+
+  private anchor(id: SectorId) {
+    return labelAnchor(this.scratch, id, this.props.view, this.basement.depth.get(id) ?? TABLE.thickness);
   }
 
   private projectTags() {
     const { left, right, top, bottom } = this.bounds;
-    const { selectedSector, hoveredSector } = this.props;
+    const { selectedSector, view } = this.props;
     for (const tag of this.tags) {
-      const v = this.scratch.copy(tag.node.center).applyMatrix4(this.camera.matrixWorldInverse);
-      tag.depth = -v.z;
-      v.applyMatrix4(this.camera.projectionMatrix);
-      tag.x = (v.x + 1) * this.width / 2;
-      tag.y = (1 - v.y) * this.height / 2;
-      const { radius, above } = LAYOUT[tag.id];
-      const offset = tag.id === "chipmakers_oems" ? .84 : tag.id === "neoclouds_developers" ? 1.09 :
-        above ? .99 : 1.07;
-      const dy = this.focal / Math.max(1, tag.depth) * radius * offset;
-      tag.labelX = clamp(tag.x - tag.width / 2, left + 3, right - tag.width - 3);
-      tag.labelY = above ? tag.y - dy - 5 - tag.height : tag.y + dy + 4;
-      if (tag.id === selectedSector && !this.manual) {
-        tag.labelY = clamp(tag.labelY, top + 2, bottom - tag.height - 2);
-      }
-      tag.visible = v.z < 1 && v.z > -1 && tag.x > left && tag.x < right &&
-        tag.labelY >= top - 2 && tag.labelY + tag.height <= bottom + 2;
-      tag.priority = tag.id === hoveredSector ? 2 : tag.id === selectedSector ? 1 : -tag.depth;
+      const v = this.anchor(tag.id).project(this.camera);
+      const sx = (v.x + 1) * this.width / 2, sy = (1 - v.y) * this.height / 2;
+      const below = labelBelow(tag.id, view), gap = view === "map" ? 1 : 7;
+      tag.visible = Math.abs(v.z) <= 1 && sx >= left && sx <= right && sy > top - 32 && sy < bottom + 32 &&
+        (!selectedSector || selectedSector === tag.id || this.manual);
+      tag.x = clamp(sx - tag.width / 2, left + 1, right - tag.width - 1);
+      const dy = view === "map" && tag.id === "chipmakers_oems" ? 3 - tag.height / 2 : below ? gap : -gap - tag.height;
+      tag.y = clamp(sy + dy, top, bottom - tag.height);
+      tag.leader.style.visibility = "hidden";
     }
-    for (const tag of this.tags) {
-      // In a free orbit, keep the nearest of two coincident readings.
-      const occluded = this.manual && this.tags.some(other =>
-        other.visible && other.priority > tag.priority &&
-        tag.labelX < other.labelX + other.width + 3 && other.labelX < tag.labelX + tag.width + 3 &&
-        tag.labelY < other.labelY + other.height + 2 && other.labelY < tag.labelY + tag.height + 2);
-      const dim = selectedSector && selectedSector !== tag.id && hoveredSector !== tag.id;
-      tag.element.style.visibility = tag.visible && !occluded ? "visible" : "hidden";
-      if (!tag.visible || occluded) continue;
-      tag.element.style.opacity = dim ? ".46" : "1";
-      tag.element.style.transform = `translate3d(${Math.round(tag.labelX)}px,${Math.round(tag.labelY)}px,0)`;
+    const placed: Tag[] = [];
+    const order = this.tags.filter(t => t.visible).sort((a,b) => a.y - b.y);
+    // A phone has room for a single indexed row. Route leaders to that row
+    // rather than stacking text across the neighbouring towers.
+    if (view === "basement" && !selectedSector && !this.manual && this.width < 725 && order.length === SECTORS.length) {
+      const y = Math.min(bottom - 38, Math.max(...order.map(tag => tag.y)) + 21);
+      order.sort((a,b) => a.x + a.width / 2 - b.x - b.width / 2);
+      order.forEach((tag, index) => {
+        const x = (index + .5) * this.width / order.length;
+        const { leader } = tag;
+        leader.setAttribute("x1", String(tag.x + tag.width / 2));
+        leader.setAttribute("y1", String(tag.y - 4));
+        leader.setAttribute("x2", String(x));
+        leader.setAttribute("y2", String(y - 3));
+        leader.style.visibility = "visible";
+        tag.x = x - tag.width / 2;
+        tag.y = y;
+      });
+    }
+    for (const tag of order) {
+      for (const other of placed) {
+        if (tag.x < other.x + other.width + 3 && tag.x + tag.width + 3 > other.x &&
+          tag.y < other.y + other.height + 3 && tag.y + tag.height + 3 > other.y) {
+          const next = other.y + other.height + 3;
+          tag.y = next + tag.height <= bottom ? next : other.y - tag.height - 3;
+        }
+      }
+      if (tag.y < top || tag.y + tag.height > bottom + 1) tag.visible = false;
+      else placed.push(tag);
+    }
+    for (const { element, visible, x, y } of this.tags) {
+      element.style.visibility = visible ? "visible" : "hidden";
+      if (visible) element.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
     }
   }
 
   private showTooltip() {
-    const { frame, hoveredSector, selectedSector, comparison } = this.props;
-    const sector = hoveredSector ?? (!this.arcHover && this.time < this.clickedUntil ? selectedSector : null);
-    const tag = this.tags.find(t => t.id === sector);
-    const arc = tag ? undefined : frame.arcFlows.find(f => f.id === this.arcHover);
-    const key = tag?.id ?? arc?.id ?? "";
-    if (!key) {
-      this.tooltip.style.visibility = "hidden";
+    const { frame, hoveredSector, view, result } = this.props;
+    const hit = this.hit, arc = hit?.arc;
+    const id = hoveredSector ?? hit?.sector;
+    if (!id && !arc) {
+      if (this.tooltip.style.visibility !== "hidden") this.tooltip.style.visibility = "hidden";
       this.tooltipKey = "";
       return;
     }
+    const key = `${id ?? arc?.id}.${hit?.name}.${hit?.year}`;
     if (key !== this.tooltipKey) {
       this.tooltipKey = key;
       const [title, metric, detail, badge] = this.tooltip.children;
-      if (tag) {
-        const id = tag.id;
-        badge.textContent = "";
-        badge.removeAttribute("data-status");
-        title.textContent = SECTOR_LABELS[id].name;
-        metric.textContent = `${frame.year} stress ${pct(frame.sectorStress[id])} · Loss ${dollars(frame.sectorAnnualLoss[id])}`;
-        detail.textContent = id === "ratepayers_public"
-          ? `${frame.cumGw.toFixed(1)} of ${comparison.baseline.gridCapGw} GW built`
-          : `Cash ${dollars(frame.sectorCashEoy[id])} · Ring ${pct(tag.node.cashFraction)} of peak`;
+      badge.textContent = "";
+      if (id) {
+        title.textContent = hit?.name ?? SECTOR_LABELS[id].name;
+        const through = cumulativeLoss(result.yearlyTrace, frame.year, id);
+        if (view === "basement" || hit?.year) {
+          metric.textContent = `${hit?.year ?? frame.year} loss · ${money(hit?.loss ?? frame.sectorAnnualLoss[id])}`;
+          detail.textContent = `${money(through)} cumulative through ${frame.year} · $${this.unit}B per model unit`;
+        } else {
+          metric.textContent = `${pct(frame.sectorStress[id])} stress · ${money(frame.sectorAnnualLoss[id])} loss in ${frame.year}`;
+          detail.textContent = id === "ratepayers_public" ? `${frame.cumGw.toFixed(1)} of ${result.gridCapGw} GW built` :
+            id === "neoclouds_developers" ? `DF1: ${pct(frame.escrowRetentionRatio)} retained · ${frame.crwvProjDscr.toFixed(2)}× DSCR` :
+            id === "insurers_private_credit_spvs" ? `${frame.naicC1Mult.toFixed(2)}× NAIC · ${money(frame.insDrainUsdB)} drain` :
+            id === "oracle_and_hyperscalers" ? `${frame.orclIcr.toFixed(2)}× ICR · Revolver ${frame.orclRevolverFrozen ? "frozen" : "open"}` :
+            id === "chipmakers_oems" ? `hY ${frame.hY.toFixed(3)} · AVGO ${frame.avgoHStar.toFixed(3)} · NVDA ${frame.nvdaHStar.toFixed(3)}` :
+            `Year-end cash ${money(frame.sectorCashEoy[id])}`;
+        }
       } else if (arc) {
-        const status = arcStatus(arc, frame.activeRegime);
+        title.textContent = arc.label;
+        metric.textContent = `${money(arc.amountUsdB)} · ${pct(arc.stress)} stress`;
+        detail.textContent = arc.filingAnchor;
+        const status = !arc.amountUsdB ? "Dormant" : arc.isGuaranteeArc && frame.activeRegime === "cf2_full_dexter" ? "Conserved" :
+          arc.isGuaranteeArc && frame.activeRegime === "cf1_micro_only" ? "Stacked" : arc.stress > .65 ? "Stressed" : "Active";
         badge.textContent = status;
         badge.setAttribute("data-status", status);
-        title.textContent = arc.label;
-        metric.textContent = `${dollars(arc.amountUsdB)} · ${pct(arc.stress)} stress`;
-        detail.textContent = arc.filingAnchor;
       }
       this.tipWidth = this.tooltip.offsetWidth;
       this.tipHeight = this.tooltip.offsetHeight;
     }
-    let x = tag?.x ?? (1 + this.pointer.x) * this.width / 2;
-    let y = tag?.y ?? (1 - this.pointer.y) * this.height / 2;
-    const gap = tag ? 18 + LAYOUT[tag.id].radius * this.focal / Math.max(1, tag.depth) : 16;
-    const { left, right, top, bottom } = this.bounds;
-    if (x + gap + this.tipWidth < right) x += gap;
-    else if (x - gap - this.tipWidth > left) x -= gap + this.tipWidth;
-    else {
-      x -= this.tipWidth / 2;
-      y += y > this.anchor.y ? -gap - this.tipHeight / 2 : gap + this.tipHeight / 2;
-    }
-    x = clamp(x, left + 6, right - this.tipWidth - 6);
-    y = clamp(y - this.tipHeight / 2, top + 6, bottom - this.tipHeight - 6);
+    const tag = !hit && this.tags.find(t => t.id === id);
+    const x = tag ? tag.x : (1 + this.pointer.x) * this.width / 2;
+    const y = tag ? tag.y : (1 - this.pointer.y) * this.height / 2;
+    const { top, bottom, right } = this.bounds;
+    const tx = clamp(x + 17 + this.tipWidth < right ? x + 17 : x - 17 - this.tipWidth, 4, right - this.tipWidth - 4);
+    const ty = clamp(y - this.tipHeight - 14 > top ? y - this.tipHeight - 14 : y + 30, top, bottom - this.tipHeight);
     this.tooltip.style.visibility = "visible";
-    this.tooltip.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+    this.tooltip.style.transform = `translate3d(${Math.round(tx)}px,${Math.round(ty)}px,0)`;
   }
 
-  private pick(event: PointerEvent) {
+  private pick(event: PointerEvent): Hit {
     const rect = this.canvas.getBoundingClientRect();
-    this.pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+    this.pointer.set(2 * (event.clientX - rect.x) / rect.width - 1, 1 - 2 * (event.clientY - rect.y) / rect.height);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const { ray } = this.raycaster;
-    let sector: SectorId | null = null, closest = Infinity;
-    for (const { id, node } of this.tags) {
-      this.sphere.set(node.center, LAYOUT[id].radius * .87);
-      const hit = ray.intersectSphere(this.sphere, this.scratch);
-      if (hit && ray.origin.distanceToSquared(hit) < closest) {
-        sector = id;
-        closest = ray.origin.distanceToSquared(hit);
-      }
+    let distance = Infinity;
+    const closer = (box: THREE.Box3) => {
+      const point = ray.intersectBox(box, this.scratch);
+      if (!point || point.distanceTo(ray.origin) >= distance) return false;
+      distance = point.distanceTo(ray.origin);
+      return true;
+    };
+    let picked: Hit = { sector: null, arc: null };
+    if (closer(slab)) {
+      const { x, z } = this.scratch;
+      picked.sector = SECTORS.find(id => {
+        const s = LAYOUT[id];
+        return Math.abs(x - s.x) <= s.w / 2 && Math.abs(z - s.z) <= s.d / 2;
+      }) ?? null;
     }
-    if (sector) return { sector, arc: null };
-    const tolerance = Math.max(.13, (event.pointerType === "touch" ? 13 : 6) * this.controls.getDistance() / this.focal);
-    return { sector: null, arc: this.flows.pick(this.raycaster, tolerance) };
+    for (const { district, id } of this.tags) for (const actor of district.actors) {
+      if (closer(actor.hit)) picked = { sector: id, arc: null, name: actor.group.name };
+    }
+    for (const tower of this.basement.floors) for (const floor of tower) {
+      if (floor.visible && closer(floor.box)) picked = { sector: floor.id, arc: null, loss: floor.loss, year: floor.year };
+    }
+    const pixels = event.pointerType === "touch" ? 11 : 5;
+    const arc = this.flows.pick(ray, pixels * this.controls.getDistance() / focalLength(this.height, this.camera.fov), distance);
+    return arc ? { sector: null, arc } : picked;
   }
 
-  private beginOrbit = () => { this.manual = true; };
+  private beginOrbit = () => { this.manual = true; this.flying = 0; };
   private pointerDown = (e: PointerEvent) => {
     this.down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
   };
@@ -433,15 +413,16 @@ export class ContagionEngine3D {
       return;
     }
     if (e.pointerType === "touch") return;
-    const { sector, arc } = this.pick(e);
-    if (this.picked !== sector) this.props.onHoverSector(sector);
-    this.picked = sector;
-    this.arcHover = arc?.id ?? null;
-    this.canvas.style.cursor = sector || arc ? "pointer" : "grab";
+    const hit = this.pick(e);
+    if (hit.sector !== (this.hit?.sector ?? null)) this.props.onHoverSector(hit.sector);
+    if (hit.arc?.id !== this.hit?.arc?.id) this.transition = Math.max(this.transition, .42);
+    this.hit = hit;
+    this.canvas.style.cursor = hit.sector || hit.arc ? "pointer" : "grab";
   };
   private pointerLeave = () => {
-    if (this.picked) this.props.onHoverSector(null);
-    this.picked = this.arcHover = null;
+    if (this.hit?.sector) this.props.onHoverSector(null);
+    if (this.hit?.arc) this.transition = Math.max(this.transition, .42);
+    this.hit = null;
     this.canvas.style.cursor = "grab";
   };
   private pointerUp = (e: PointerEvent) => {
@@ -450,59 +431,104 @@ export class ContagionEngine3D {
     if (!down || down.id !== e.pointerId || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     const { sector, arc } = this.pick(e);
     this.pointerLeave();
-    this.select(sector ?? arc?.to ?? null);
+    this.props.onSelectSector(sector ?? arc?.to ?? null);
   };
   private cancelPointer = () => { this.down = null; this.pointerLeave(); };
-  private escape = (e: KeyboardEvent) => {
-    if (e.key === "Escape") { this.arcHover = null; this.clickedUntil = 0; }
-  };
-
-  select(sector: SectorId | null) {
-    this.arcHover = null;
-    this.manual = false;
-    this.clickedUntil = sector ? this.time + 2.3 : 0;
-    this.props.onSelectSector(sector);
-  }
-
+  private invalidate = () => { this.dirty = true; };
   private contextLost = (event: Event) => {
     event.preventDefault();
     this.suspended = true;
     this.visibility();
   };
   private contextRestored = () => {
+    this.probe.dispose();
+    this.probe = softboxes(this.renderer);
+    this.scene.environment = this.probe.texture;
+    this.renderer.shadowMap.needsUpdate = true;
     this.suspended = false;
     this.visibility();
   };
   private visibility = () => {
     cancelAnimationFrame(this.raf);
+    this.invalidate();
     this.last = 0;
+    this.nextFrame = 0;
     if (!document.hidden && !this.suspended) this.raf = requestAnimationFrame(this.render);
   };
 
   private render = (now: number) => {
-    const dt = this.last ? Math.min(.09, (now - this.last) / 1000) : 0;
-    this.last = now;
-    this.time += dt;
-    const step = this.reduced.matches ? 0 : dt;
-    this.motion += step;
-    const { frame, selectedSector, hoveredSector, isPlaying } = this.props;
-    const alpha = this.reduced.matches ? 1 : 1 - Math.exp(-dt * (isPlaying ? 5.3 : 7));
-    const env = this.atmosphere;
-    env.uTime.value = this.motion;
-    env.uFlip.value = this.reduced.matches ? 1 : clamp((now - this.flipStart) / 1100, 0, 1);
-    env.uStorm.value = lerp(env.uStorm.value, Number(frame.activeRegime === "cf1_micro_only"), alpha);
-    env.uRail.value = lerp(env.uRail.value, Number(frame.activeRegime === "cf2_full_dexter"), alpha);
-    this.updateCamera(this.reduced.matches ? 1 : 1 - Math.exp(-dt * 5.25));
-    for (const { id, node } of this.tags) {
-      node.tick(this.motion, this.reduced.matches ? 2 : dt, alpha, id === selectedSector || id === hoveredSector);
-    }
-    this.flows.tick(this.motion, step, alpha, env.uStorm.value, env.uRail.value,
-      hoveredSector ?? selectedSector, this.arcHover);
-    this.projectTags();
-    this.showTooltip();
-    this.composer.render(dt);
     this.raf = requestAnimationFrame(this.render);
+    // Preserve fractional frame time. Resetting the deadline to each RAF
+    // timestamp would, for instance, cap a 100 Hz panel at 50 fps.
+    const interval = 1000 / 60;
+    if (now + .25 < this.nextFrame) return;
+    this.nextFrame = (now - this.nextFrame > interval ? now : this.nextFrame) + interval;
+    const elapsed = this.last ? (now - this.last) * .001 : 1 / 60;
+    this.last = now;
+    const reduced = this.reduced.matches, dt = Math.min(.18, elapsed);
+    const moving = this.flying > 0 || this.transition > 0;
+    this.flying = reduced ? 0 : Math.max(0, this.flying - dt);
+    this.transition = reduced ? 0 : Math.max(0, this.transition - dt);
+    if (this.manual || moving) this.updateCamera(this.flying ? 1 - Math.exp(-dt * 6.8) : 1);
+    const full = this.dirty || moving;
+    if (full || !reduced) {
+      this.tick(reduced ? 0 : dt, this.transition ? 1 - Math.exp(-dt * (this.props.isPlaying ? 6 : 8)) : 1);
+      if (full) this.projectTags();
+      this.print.render(this.scene, this.camera, full ? undefined : this.flows.group);
+      this.dirty = false;
+    }
+    this.showTooltip();
   };
+
+  // Render the same live scene through a card-sized aperture, synchronously.
+  // This preserves free orbits and avoids cropping a phone screenshot or
+  // compositing dashboard chrome into the photo.
+  capture(width: number, height: number): ScenePhoto | null {
+    if (this.suspended) return null;
+    const { view, selectedSector } = this.props;
+    const camera = this.camera.clone();
+    const center = new THREE.Vector2();
+    if (this.manual) {
+      const { top, bottom } = this.bounds;
+      const scale = Math.min(width / this.width, height / (bottom - top));
+      camera.zoom = scale * this.height / height;
+      center.set(width / 2 + scale * (this.center.x - this.width / 2),
+        height / 2 + scale * (this.center.y - (bottom + top) / 2));
+    } else {
+      const pose = compose(view, selectedSector, height, { left: 6, top: 6, right: width - 6, bottom: height - 6 }, this.profile);
+      camera.position.setFromSpherical(pose.orbit).add(pose.target);
+      camera.lookAt(pose.target);
+      camera.fov = pose.fov;
+      center.copy(pose.center);
+    }
+    setLens(camera, center, width, height);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const labels: ScenePhoto["labels"] = [];
+    this.tick(0, 1);
+    try {
+      this.print.resize(width, height, 2);
+      this.print.render(this.scene, camera);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(this.canvas, 0, 0, width, height);
+      for (const { element, id } of this.tags) {
+        if (selectedSector && id !== selectedSector) continue;
+        const p = this.anchor(id).project(camera);
+        if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > 1) continue;
+        labels.push({ id, x: (1 + p.x) * width / 2,
+          y: (1 - p.y) * height / 2 + (labelBelow(id, view) ? 26 : -19),
+          reading: element.querySelector("span")!.textContent!, color: element.style.getPropertyValue("--reading") });
+      }
+      return { canvas, labels };
+    } finally {
+      this.print.resize(this.width, this.height, this.ratio);
+      this.print.render(this.scene, this.camera);
+      this.invalidate();
+    }
+  }
 
   dispose() {
     cancelAnimationFrame(this.raf);
@@ -510,21 +536,26 @@ export class ContagionEngine3D {
     this.resizeObserver.disconnect();
     this.layoutObserver.disconnect();
     this.controls.removeEventListener("start", this.beginOrbit);
+    this.controls.removeEventListener("change", this.invalidate);
     this.controls.dispose();
-    this.flows.dispose();
-    const materials = new Set<THREE.Material>();
+    const materials = new Set<THREE.Material>(), geometry = new Set<THREE.BufferGeometry>();
     this.scene.traverse(object => {
-      if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
-        object.geometry.dispose();
-        materials.add(object.material);
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+      if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
+        geometry.add(object.geometry);
+        for (const material of [object.material].flat()) materials.add(material);
       }
     });
-    materials.forEach(m => m.dispose());
+    geometry.forEach(g => g.dispose());
+    materials.forEach(m => {
+      if (m instanceof THREE.MeshBasicMaterial) m.map?.dispose();
+      m.dispose();
+    });
     this.scene.clear();
-    this.composer.passes.forEach(pass => pass.dispose());
-    // three r172 does not release its high-pass material in UnrealBloomPass.dispose().
-    this.bloom.materialHighPassFilter.dispose();
-    this.composer.dispose();
+    this.shadow.dispose();
+    this.probe.dispose();
+    this.atlas.dispose();
+    this.print.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.canvas.remove();
