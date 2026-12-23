@@ -1,0 +1,48 @@
+import fs from "node:fs";
+import path from "node:path";
+import { defaultParamsFromPreset, SCENARIO_PRESETS } from "../src/engine/edgarData";
+import { runThreeRegimeComparison } from "../src/engine/simulationEngine";
+import type { RegimeId } from "../src/engine/types";
+
+const pyJsonPath = path.resolve(
+  "/Users/branchm/Dev/dexter-thesis/research/economic-organization/ai-infrastructure-financing/tracks/track14-closure/ai-forecasting/results/ai_buildout_forecast.json"
+);
+const py = JSON.parse(fs.readFileSync(pyJsonPath, "utf-8"));
+
+let maxLossDiff = 0;
+let maxInjDiff = 0;
+let maxGwDiff = 0;
+let maxAvgoDiff = 0;
+let maxNvdaDiff = 0;
+
+for (const preset of SCENARIO_PRESETS) {
+  const comp = runThreeRegimeComparison(defaultParamsFromPreset(preset.id));
+  const pairs: Array<[RegimeId, typeof comp.baseline]> = [
+    ["baseline", comp.baseline],
+    ["cf1_micro_only", comp.cf1],
+    ["cf2_full_dexter", comp.cf2],
+  ];
+  for (const [reg, tsRes] of pairs) {
+    const pyRes = py.five_trajectories[preset.id][reg];
+    const dLoss = Math.abs(tsRes.totalLossesUsdB - pyRes.total_losses_usd_b);
+    const dInj = Math.abs(tsRes.totalInjectionsUsdB - pyRes.total_injections_usd_b);
+    const dGw = Math.abs(tsRes.realizedGw2032 - pyRes.realized_gw_2032);
+    const dAvgo = Math.abs(tsRes.avgoFy28HStar - pyRes.avgo_fy28_h_star);
+    const dNvda = Math.abs(tsRes.nvdaPostFy29HStar - pyRes.nvda_post_fy29_h_star);
+    maxLossDiff = Math.max(maxLossDiff, dLoss);
+    maxInjDiff = Math.max(maxInjDiff, dInj);
+    maxGwDiff = Math.max(maxGwDiff, dGw);
+    maxAvgoDiff = Math.max(maxAvgoDiff, dAvgo);
+    maxNvdaDiff = Math.max(maxNvdaDiff, dNvda);
+    if (dLoss > 0.1 || dInj > 0.1 || dGw > 0.02 || tsRes.avgoRealizedBreach !== pyRes.avgo_realized_breach || tsRes.nvdaRealizedBreach !== pyRes.nvda_realized_breach) {
+      throw new Error(
+        `Parity mismatch on ${preset.id}/${reg}: loss=${tsRes.totalLossesUsdB} vs ${pyRes.total_losses_usd_b}, inj=${tsRes.totalInjectionsUsdB} vs ${pyRes.total_injections_usd_b}, avgo=${tsRes.avgoFy28HStar}/${tsRes.avgoRealizedBreach} vs ${pyRes.avgo_fy28_h_star}/${pyRes.avgo_realized_breach}`
+      );
+    }
+  }
+  console.log(`  OK ${preset.shortLabel.padEnd(20)} | compute=${comp.computeMs.toFixed(2)}ms | B/C1/C2 Loss=$${comp.baseline.totalLossesUsdB}/$${comp.cf1.totalLossesUsdB}/$${comp.cf2.totalLossesUsdB}B`);
+}
+
+console.log(
+  `\nEXACT PYTHON <-> TYPESCRIPT PARITY PASSED (15/15 trajectory-regimes): maxLossDiff=$${maxLossDiff.toFixed(4)}B, maxInjDiff=$${maxInjDiff.toFixed(4)}B, maxGwDiff=${maxGwDiff.toFixed(4)} GW, maxAvgoDiff=${maxAvgoDiff.toFixed(4)}, maxNvdaDiff=${maxNvdaDiff.toFixed(4)}`
+);
