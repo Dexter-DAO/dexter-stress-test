@@ -35,11 +35,15 @@ function Delta({ value, base, warn }: { value: number; base: number; warn: boole
 
 export default function TelemetryRibbon({ result, baseline, onSelect, onCompare }: RibbonProps) {
   const today = result.regime === "baseline";
+  const change = result.totalLossesUsdB - baseline.totalLossesUsdB;
   const c1 = result.peakNaicC1Mult;
   return (
     <section className="telemetry-cards" aria-label="Seven-year system metrics">
-      <button className="metric panel" onClick={onCompare} title="Annual losses, 2026–2032. Open the 500-path comparison.">
-        <span className="metric-label">7-Yr System Losses</span>
+      <button className="metric panel metric-loss" onClick={onCompare} title="Annual losses, 2026–2032. Open the 500-path comparison.">
+        <span className="metric-label">
+          <span className="wide-metric">7-Yr System Losses</span>
+          <span className="phone-metric">7-Yr Losses</span>
+        </span>
         <span className="metric-row">
           <strong>{money(result.totalLossesUsdB)}</strong>
           {today ? (
@@ -48,8 +52,14 @@ export default function TelemetryRibbon({ result, baseline, onSelect, onCompare 
             <Delta value={result.totalLossesUsdB} base={baseline.totalLossesUsdB} warn={result.regime === "cf1_micro_only"} />
           )}
         </span>
+        <small className="phone-metric">
+          {today ? `Inj. ${money(result.totalInjectionsUsdB)}` :
+            <span className={change > 0 ? "adverse" : change < 0 ? "positive" : ""}>
+              {change > 0 ? "+" : ""}{money(change)} vs base
+            </span>}
+        </small>
       </button>
-      <button className="metric panel" onClick={onCompare} title="Annual distress injections, 2026–2032. Open the 500-path comparison.">
+      <button className="metric panel wide-metric" onClick={onCompare} title="Annual distress injections, 2026–2032. Open the 500-path comparison.">
         <span className="metric-label">Balance-Sheet Injections</span>
         <span className="metric-row">
           <strong>{money(result.totalInjectionsUsdB)}</strong>
@@ -61,23 +71,31 @@ export default function TelemetryRibbon({ result, baseline, onSelect, onCompare 
         </span>
       </button>
       <button className="metric panel" onClick={() => onSelect("insurers_private_credit_spvs")} title="Inspect life insurers and credit SPVs">
-        <span className="metric-label">Peak NAIC Insurer Drain <ArrowUpRight size={13} /></span>
+        <span className="metric-label">
+          <span className="wide-metric">Peak NAIC Insurer Drain</span>
+          <span className="phone-metric">Peak Drain</span>
+          <ArrowUpRight size={13} />
+        </span>
         <span className="metric-row">
           <strong>{money(result.peakInsurerDrainUsdB)}</strong>
           <span className={`badge ${c1 >= 8.64 ? "adverse" : c1 >= 3.25 ? "caution" : ""}`}>{c1.toFixed(2)}x C-1</span>
         </span>
       </button>
       {[
-        { label: "Broadcom FY28 h*", h: result.avgoFy28HStar, breach: result.avgoRealizedBreach, years: "FY27–28" },
-        { label: "Nvidia FY29 h*", h: result.nvdaPostFy29HStar, breach: result.nvdaRealizedBreach, years: "FY29–30" },
-      ].map(({ label, h, breach, years }) => (
+        { label: "Broadcom FY28 h*", symbol: "AVGO", h: result.avgoFy28HStar, breach: result.avgoRealizedBreach, years: "FY27–28" },
+        { label: "Nvidia FY29 h*", symbol: "NVDA", h: result.nvdaPostFy29HStar, breach: result.nvdaRealizedBreach, years: "FY29–30" },
+      ].map(({ label, symbol, h, breach, years }) => (
         <button
           key={label}
-          className="metric panel"
+          className="metric panel metric-issuer"
           onClick={() => onSelect("chipmakers_oems")}
           title={`Lowest solvency threshold in ${years}. Inspect chipmakers and OEMs.`}
         >
-          <span className="metric-label">{label} <ArrowUpRight size={13} /></span>
+          <span className="metric-label">
+            <span className="wide-metric">{label}</span>
+            <span className="phone-metric">{symbol}</span>
+            <ArrowUpRight size={13} />
+          </span>
           <span className="metric-row">
             <strong>{h.toFixed(3)}</strong>
             <span className={`badge ${breach ? "adverse" : "positive"}`}>{breach ? "BREACH" : "SOLVENT"}</span>

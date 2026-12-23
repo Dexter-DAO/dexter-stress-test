@@ -176,6 +176,9 @@ export default function App() {
           />
         )}
       </div>
+      {narrow && !touring && !collapsed && (
+        <button className="sheet-scrim" tabIndex={-1} aria-label="Dismiss stress controls" onClick={() => setCollapsed(true)} />
+      )}
       {!touring && <ControlDock
         params={params}
         onChange={setParams}

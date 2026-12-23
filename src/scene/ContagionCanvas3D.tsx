@@ -28,11 +28,11 @@ const compactNames: Record<SectorId, string> = {
   ratepayers_public: "Grid", oracle_and_hyperscalers: "Cloud", insurers_private_credit_spvs: "SPVs",
   chipmakers_oems: "Chips", frontier_labs: "Labs", banks_bhc: "Banks", neoclouds_developers: "Neo",
 };
-const mapNames: Record<SectorId, string> = {
+const mapNames: Record<SectorId, string | [string, string]> = {
   chipmakers_oems: "NVDA · AVGO",
   frontier_labs: "Anthropic · OpenAI",
-  oracle_and_hyperscalers: "ORCL · AMZN · GOOGL · META",
-  neoclouds_developers: "CRWV · APLD · xAI · WULF",
+  oracle_and_hyperscalers: ["ORCL · AMZN", "GOOGL · META"],
+  neoclouds_developers: ["CRWV · APLD", "xAI · WULF"],
   insurers_private_credit_spvs: "APO · BX · OWL",
   banks_bhc: "JPM · MS · GS",
   ratepayers_public: "Power grid",
@@ -96,6 +96,7 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
       delete root.dataset.fallback;
       canvas.setAttribute("aria-hidden", "true");
       canvas.setAttribute("data-observatory-canvas", "true");
+      canvas.style.touchAction = "none";
       root.prepend(canvas);
       const instance = new ContagionEngine3D(root, canvas, gl, latest.current);
       engine.current = instance;
@@ -132,10 +133,16 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
       </div>
       <p className="scene-fallback">WebGL 2 is unavailable. Select a sector to inspect its filings.</p>
       <svg className="label-leaders" aria-hidden="true">
+        <defs>
+          <marker id="survey-point" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" markerUnits="userSpaceOnUse">
+            <circle cx="2.5" cy="2.5" r="1.5" fill="#D8D4CB" stroke="#111315" strokeWidth=".65" />
+          </marker>
+        </defs>
         {SECTORS.map(id => <line data-leader={id} key={id} />)}
       </svg>
       {SECTORS.map(id => {
         const level = warningLevel(id, frame), stress = frame.sectorStress[id];
+        const names = mapNames[id];
         const basement = view === "basement";
         const reading = basement ? money(cumulativeLoss(props.result.yearlyTrace, frame.year, id)) : readout(id, frame);
         const color = level === 2 ? "#FF7871" : level === 1 || stress >= .56 ? "#F6B44A" :
@@ -147,11 +154,14 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
             style={{ "--reading": color } as CSSProperties}
             onPointerEnter={e => { if (e.pointerType !== "touch") props.onHoverSector(id); }}
             onPointerLeave={() => props.onHoverSector(null)}
-            onFocus={() => props.onHoverSector(id)} onBlur={() => props.onHoverSector(null)}
+            onFocus={e => { if (e.currentTarget.matches(":focus-visible")) props.onHoverSector(id); }}
+            onBlur={() => props.onHoverSector(null)}
             onClick={() => props.onSelectSector(id)}>
             {SECTOR_LABELS[id].short}
             <span>{reading}</span>
-            {view === "map" && <small>{mapNames[id]}</small>}
+            {view === "map" && <small>
+              {typeof names === "string" ? names : <>{names[0]}<i> · </i>{names[1]}</>}
+            </small>}
           </button>
         );
       })}

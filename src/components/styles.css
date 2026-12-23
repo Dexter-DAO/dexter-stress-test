@@ -49,7 +49,9 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+html, body { overscroll-behavior: none; }
 body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+.phone-metric, .sheet-scrim, .sheet-close { display: none; }
 h1, h2, h3, h4, p, ul, ol { margin: 0; }
 h1, h2, h3 { font: 600 1rem/1.2 var(--heading); letter-spacing: -0.015em; }
 button, input { font: inherit; color: inherit; }
@@ -273,7 +275,15 @@ button:active:not(:disabled) { filter: brightness(1.18); }
   container: stage / inline-size;
   user-select: none;
 }
-.contagion-field canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+.contagion-field canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 .contagion-field canvas:active { cursor: grabbing !important; }
 .label-leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .label-leaders line { stroke: #b4bac278; stroke-width: .8; visibility: hidden; }
@@ -347,6 +357,7 @@ button:active:not(:disabled) { filter: brightness(1.18); }
 .contagion-field [data-sector] span,
 .contagion-field [data-sector] small { font: 500 11px/1.3 var(--mono); color: var(--reading); }
 .contagion-field [data-sector] small { color: var(--muted); font-size: 10px; }
+.contagion-field [data-sector] small i { font-style: normal; }
 .contagion-field [data-sector]:is(:hover, :focus-visible, [aria-pressed="true"], [data-hovered="true"]) {
   z-index: 2;
   border-color: var(--reading);
@@ -1238,6 +1249,291 @@ button:active:not(:disabled) { filter: brightness(1.18); }
   .observatory[data-touring="true"] .domino-feed { display: none; }
   .observatory[data-touring="true"] .timeline { grid-template-columns: 100%; height: 52px; grid-template-rows: 52px; }
   .observatory[data-touring="true"] .scrubber { grid-row: 1; height: 52px; }
+}
+
+/* Phone portrait: keep the controls inside the glass, and give the model
+   the full display width. All offsets include the same live Safari insets. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .observatory {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --edge: clamp(10px, 3vw, 16px);
+    --gap: 8px;
+    --header: calc(110px + var(--safe-top));
+    --ribbon: 68px;
+    --foot: calc(20px + var(--safe-bottom));
+    --scrub: 62px;
+    --feed: 86px;
+    --feed: clamp(46px, 100dvh - 756px - var(--safe-top) - var(--safe-bottom), 90px);
+    --timeline: calc(var(--feed) + var(--scrub) + var(--gap));
+    -webkit-text-size-adjust: 100%;
+  }
+  .command-bar {
+    padding-block: calc(4px + var(--safe-top)) 7px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px 50px;
+    gap: 4px 6px;
+  }
+  .brand-mark { display: none; }
+  .brand h1 { font-size: clamp(14px, 4.2vw, 18px); }
+  .brand p { white-space: nowrap; font-size: clamp(8px, 2.45vw, 10px); }
+  .header-actions { gap: 2px; }
+  .header-actions > button, .header-actions .share {
+    width: clamp(40px, 11vw, 44px);
+    height: 44px;
+    padding: 0;
+    border-radius: 11px;
+  }
+  .header-actions > button:not(.share) { background: transparent; border: 0; }
+  .header-actions svg, .dock-launch svg { width: 19px; height: 19px; }
+  .regime-switch, .view-switch {
+    padding: 2px;
+    gap: 2px;
+    height: 50px;
+    border-radius: 11px;
+  }
+  .regime-switch button, .regime-switch button:last-child, .view-switch button {
+    height: 44px;
+    min-width: 0;
+    padding: 0 3px;
+    flex: 1 1 0;
+    border-radius: 8px;
+    font: 550 clamp(12px, 3.2vw, 14px)/1.15 var(--heading);
+    letter-spacing: -.015em;
+    white-space: nowrap;
+  }
+  .regime-switch svg, .view-switch svg { display: none; }
+
+  /* Four fixed readings, with the issuer tests sharing one visual column. */
+  .telemetry-cards {
+    display: grid;
+    grid-template-columns: 1.45fr 1.16fr .85fr .85fr;
+    overflow: visible;
+    scroll-snap-type: none;
+    border-radius: 10px;
+  }
+  .telemetry-cards .wide-metric, .metric-label svg, .metric-loss .metric-row :is(svg,.badge) { display: none; }
+  .metric {
+    padding: 0 3px;
+    gap: 2px;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+  .metric-issuer + .metric-issuer { border-left: 0; }
+  .metric-label { justify-content: center; color: var(--secondary); font-size: clamp(10px, 2.85vw, 12px); }
+  .metric-row { flex-direction: column; gap: 2px; }
+  .metric .metric-row strong, .metric:nth-child(-n+2) .metric-row strong {
+    font-size: clamp(16px, 4.65vw, 20px);
+    line-height: 22px;
+  }
+  .metric-issuer .metric-row strong { font-size: clamp(15px, 4.15vw, 18px); }
+  .metric .badge, .metric-loss .phone-metric {
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+    background: none;
+    font: 500 clamp(9px, 2.5vw, 11px)/13px var(--mono);
+  }
+  .metric-loss .phone-metric { color: var(--muted); }
+  .phone-metric { display: block; }
+
+  .scene-viewport, .observatory[data-drawer="true"] .scene-viewport { inset-inline: 0; }
+  .observatory .camera-tools {
+    inset-inline: var(--edge);
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+  }
+  .observatory[data-collapsed="true"][data-touring="false"] .camera-tools { padding-left: 0; }
+  .observatory[data-collapsed="true"][data-touring="false"][data-drawer="false"] .view-switch { margin-left: 56px; }
+  .view-switch button { font-size: clamp(11px, 3vw, 13px); }
+  .view-switch button:first-child { flex-grow: .78; }
+  .view-switch button:not(:first-child) { flex-grow: 1.12; }
+  .dock-launch { width: 48px; height: 50px; padding: 0; border-radius: 11px; }
+  .dock-launch span { display: none; }
+  .basement-key {
+    position: absolute;
+    top: calc(100% + 2px);
+    inset-inline: 0;
+    height: var(--roof-clearance, 0);
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 4px 8px;
+    padding: 0;
+    font: 450 12px/1.3 var(--heading);
+  }
+  .basement-key b, .basement-key strong { font: 500 11px/1.4 var(--mono); }
+  .camera-tools:not([data-caption]) .basement-key,
+  .camera-tools[data-caption="hidden"] .basement-key { visibility: hidden; }
+  .camera-tools[data-caption="full"] .basement-key { flex-direction: column; }
+  .camera-tools[data-caption="full"] .basement-key b {
+    font: 550 clamp(27px, 7.8vw, 34px)/1.08 var(--heading);
+    letter-spacing: -.045em;
+    font-variant-numeric: tabular-nums;
+  }
+  .camera-tools[data-caption="full"] .basement-key:not(:has(strong)) .storey-key {
+    display: block;
+    padding: 0;
+    border: 0;
+    font-size: 11px;
+  }
+  .label-leaders line { marker-start: url(#survey-point); stroke: #b4bac28a; stroke-width: .75; }
+  .contagion-field[data-view] [data-sector] {
+    height: 46px;
+    min-width: 44px;
+    padding: 0 3px;
+    justify-content: center;
+    border-radius: 8px;
+    border-color: transparent;
+    background: transparent;
+  }
+  .contagion-field:is([data-view="map"],[data-view="diorama"]) [data-sector] {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: clamp(10px, 2.97vw, 13px);
+    letter-spacing: -.01em;
+  }
+  .contagion-field[data-compact][data-view="diorama"] [data-sector] span {
+    display: block;
+    font-size: clamp(9.5px, 2.72vw, 11.5px);
+  }
+  .contagion-field[data-view="map"] [data-sector] span { display: none; }
+  .contagion-field[data-compact][data-view="map"] [data-sector] small {
+    display: block;
+    white-space: nowrap;
+    max-width: 23vw;
+    color: var(--steel);
+    font: 400 clamp(9px, 2.36vw, 11px)/1.18 var(--mono);
+  }
+  .contagion-field[data-view="map"] [data-sector] small i { display: block; font-size: 0; line-height: 0; }
+  .contagion-field[data-compact][data-view="map"] [data-sector="frontier_labs"] small { max-width: 31vw; }
+  .contagion-field[data-view="basement"] [data-sector] { min-width: 0; width: 14.1%; padding: 0; }
+  .contagion-field[data-view] [data-sector]:is(:active,:focus-visible) { background: #ffffff10; border-color: var(--reading); }
+  .contagion-field[data-fallback] { padding-top: 62px; }
+
+  .timeline { grid-template-rows: var(--feed) var(--scrub); }
+  .year-track button { min-height: 52px; grid-template-rows: 18px 16px 18px; }
+  .year-track b { font-size: clamp(11.5px,3.1vw,13px); }
+  .year-track small { font-size: clamp(8.5px,2.25vw,10px); white-space: nowrap; letter-spacing: -.02em; }
+  .year-track [aria-current] b { font-size: 14px; }
+  .scrubber, .domino-feed { border-radius: 11px; }
+  .scrubber { height: var(--scrub); padding-inline: 7px 4px; gap: 4px; }
+  .play { width: 44px; height: 44px; }
+  .domino-feed { padding: 0 12px; height: var(--feed); }
+  .domino-feed[data-expanded="false"] { container: feed / size; justify-content: center; }
+  .feed-header { min-height: 44px; margin: 0; gap: 1px 7px; align-content: center; }
+  .feed-header strong { font-weight: 550; }
+  .domino-feed ul { font-size: 12px; }
+  .domino-feed[data-expanded="false"] ul { height: 35px; overflow: hidden; }
+  .domino-feed[data-expanded="false"] li:not(:first-child) { display: none; }
+  .domino-feed[data-expanded="true"] { padding-bottom: 12px; max-height: 48dvh; }
+  .domino-feed[data-expanded="true"] li + li { margin-top: 7px; }
+  .attribution { bottom: 0; height: var(--foot); padding-bottom: var(--safe-bottom); }
+
+  /* Sheets keep their own scroll containers; pinch and drag remain local to
+     the model behind them. The year control stays live below a filing. */
+  .scroll-area { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+  .sheet-scrim {
+    display: block;
+    position: absolute;
+    z-index: 5;
+    inset: var(--stage-top) 0 0;
+    border: 0;
+    border-radius: 0;
+    background: #060708a8;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .control-dock, .xray {
+    top: auto;
+    z-index: 6;
+    background: #171a1df7;
+    -webkit-backdrop-filter: saturate(130%) blur(24px);
+    backdrop-filter: saturate(130%) blur(24px);
+    box-shadow: 0 -12px 40px #0005;
+    border-top-color: #ffffff30;
+    animation: rise-sheet 260ms cubic-bezier(.2,.78,.2,1);
+  }
+  .control-dock {
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: calc(100% - var(--stage-top) - 48px);
+    border-radius: 21px 21px 0 0;
+  }
+  .dock-header, .xray-heading { padding: 9px 12px 9px 17px; align-items: center; }
+  .dock-header h2, .xray-heading h2 { font-size: 17px; }
+  .dock-header .lucide-panel-left-close { display: none; }
+  .sheet-close { display: block; }
+  .dock-header .icon-btn, .xray-heading .icon-btn, .dialog-header .icon-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--ink);
+    background: #ffffff0b;
+    border: 1px solid var(--hairline);
+  }
+  .dock-body { --space: 14px; padding: 0 18px calc(var(--safe-bottom) + 16px); }
+  .control-dock button { min-height: 44px; }
+  .dock-body h3, .presets button, .challenge button { font-size: 14px; }
+  .reset-all, .slider-label label, .shock-toggle, .ipo-impact { font-size: 13px; }
+  .ipo-options button, .sector-jump button, .challenge p { font-size: 12px; }
+  .slider-label .icon-btn { width: 44px; margin-right: -9px; }
+  .slider-label .icon-btn svg { width: 16px; height: 16px; }
+  .stress-slider input { height: 40px; touch-action: pan-y; }
+  .stress-slider input::-webkit-slider-thumb { width: 22px; height: 22px; background: var(--bone); }
+  .shock-toggle span { width: 38px; height: 22px; }
+  .shock-toggle span::after { width: 16px; height: 16px; }
+  .shock-toggle[aria-checked="true"] span::after { transform: translateX(16px); }
+  .observatory:is([data-drawer="true"],[data-touring="true"]) { --timeline: var(--scrub); }
+  .observatory:is([data-drawer="true"],[data-touring="true"]) .timeline { grid-template-rows: var(--scrub); }
+  .observatory:is([data-drawer="true"],[data-touring="true"]) .scrubber { grid-row: 1; }
+  .observatory:is([data-drawer="true"],[data-touring="true"]) .domino-feed { display: none; }
+  .xray {
+    width: calc(100% - 2 * var(--edge));
+    max-height: none;
+    height: clamp(164px, (100% - var(--stage-top) - var(--stage-bottom) - 48px) * .56, 420px);
+    bottom: var(--stage-bottom);
+    border-radius: 19px 19px 11px 11px;
+  }
+  .xray-heading p { margin-top: 3px; }
+  .xray-body { padding: 15px 16px 24px; font-size: 13px; }
+  .xray-body section, .sector-ledger, .source-fact { margin-top: 15px; }
+  .dialog-content { max-height: calc(100dvh - 2 * max(var(--safe-top), var(--safe-bottom)) - 16px); }
+  .research-dialog button, .tour-nav > button { min-height: 44px; }
+  .share-view input, .share-view textarea { font-size: 16px; }
+}
+/* Expanded browser controls leave less vertical room than the device screen.
+   Release chrome space before compromising label or architecture clearance. */
+@media (max-width: 640px) and (orientation: portrait) and (max-height: 760px) {
+  .observatory {
+    --gap: 5px;
+    --header: calc(98px + var(--safe-top));
+    --ribbon: 60px;
+    --scrub: 56px;
+    --foot: calc(4px + var(--safe-bottom));
+  }
+  .command-bar { padding-block: var(--safe-top) 3px; grid-template-rows: 44px 46px; }
+  .regime-switch, .view-switch, .dock-launch { height: 46px; }
+  .regime-switch button, .regime-switch button:last-child, .view-switch button { height: 40px; }
+  .metric, .metric-row { gap: 0; }
+  .attribution { display: none; }
+}
+@container feed (height < 80px) {
+  .domino-feed ul { display: none; }
+}
+@keyframes rise-sheet {
+  from { transform: translateY(44px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .observatory {
+    --edge: max(10px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --foot: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .regime-switch button, .view-switch button, .dock-launch { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .observatory *, .observatory *::after { animation: none; transition: none; }

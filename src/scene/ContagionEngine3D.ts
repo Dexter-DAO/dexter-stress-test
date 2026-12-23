@@ -6,7 +6,7 @@ import { money } from "../components/model";
 import type { ContagionCanvas3DProps } from "./ContagionCanvas3D";
 import { ArcFlows } from "./arcFlows";
 import { BrandAtlas } from "./brandAtlas";
-import { compose, focalLength, labelAnchor, labelBelow, setLens, type Pose, type ScenePhoto } from "./camera";
+import { compose, focalLength, labelAnchor, labelBelow, northRail, phonePin, phoneSurvey, setLens, type Pose, type ScenePhoto } from "./camera";
 import { Finishes } from "./fabrication";
 import { cumulativeLoss, LAYOUT, TABLE } from "./layout";
 import { billionsPerUnit, LossBasement } from "./lossBasement";
@@ -59,6 +59,8 @@ export class ContagionEngine3D {
   private readonly layoutObserver = new MutationObserver(() => this.observeLayout());
   private readonly listeners = new AbortController();
   private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  private readonly portrait = window.matchMedia("(max-width: 640px) and (orientation: portrait)");
+  private readonly survey: ReturnType<typeof phoneSurvey>;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly scratch = new THREE.Vector3();
@@ -109,7 +111,9 @@ export class ContagionEngine3D {
       this.scene.add(district.group);
       return { id, district, element, leader, x: 0, y: 0, width: 0, height: 0, visible: false };
     });
-    contactShadows(this.scene, this.tags.flatMap(tag => tag.district.actors));
+    const buildings = this.tags.flatMap(tag => tag.district.actors);
+    this.survey = phoneSurvey(buildings.map(actor => actor.hit));
+    contactShadows(this.scene, buildings);
     this.atlas.mount(this.scene);
     this.scene.add(this.flows.group, this.basement.group);
     this.camera.position.set(0, 14, 25);
@@ -134,6 +138,7 @@ export class ContagionEngine3D {
     canvas.addEventListener("webglcontextlost", this.contextLost, { signal });
     canvas.addEventListener("webglcontextrestored", this.contextRestored, { signal });
     window.addEventListener("resize", this.measure, { signal });
+    window.visualViewport?.addEventListener("resize", this.measure, { signal });
     document.addEventListener("visibilitychange", this.visibility, { signal });
     this.layoutObserver.observe(this.shell, {
       attributes: true, attributeFilter: ["data-collapsed","data-drawer","data-touring"], childList: true,
@@ -191,7 +196,8 @@ export class ContagionEngine3D {
   private measure = () => {
     const rect = this.host.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
-    const ratio = Math.min(Math.max(1.55, window.devicePixelRatio), 2.25, Math.sqrt(2_050_000 / (w*h)));
+    const ratio = Math.min(Math.max(1.55, window.devicePixelRatio), this.portrait.matches ? 3 : 2.25,
+      Math.sqrt(2_050_000 / (w*h)));
     const resized = this.width !== w || this.height !== h;
     if (resized || ratio !== this.ratio) {
       this.width = w;
@@ -199,12 +205,14 @@ export class ContagionEngine3D {
       this.ratio = ratio;
       this.print.resize(w, h, ratio);
     }
-    const panel = (selector: string) => this.shell.querySelector(selector)?.getBoundingClientRect();
-    const telemetry = panel(".telemetry"), drawer = panel(".xray");
+    const telemetry = this.shell.querySelector(".telemetry")?.getBoundingClientRect();
+    const drawer = this.shell.querySelector<HTMLElement>(".xray");
     const tour = Math.max(0, Math.ceil((telemetry?.bottom ?? 0) - rect.top + 6));
     this.host.style.setProperty("--tour-space", `${tour}px`);
-    const sheet = drawer && window.innerWidth <= 515 && window.innerHeight > 540;
-    const bottom = sheet ? Math.max(90, Math.min(h, drawer.top - rect.top)) : h;
+    // offsetTop excludes the sheet's entrance transform, so the camera lands
+    // in its final aperture even if no further layout event fires.
+    const sheet = drawer && (this.portrait.matches || (window.innerWidth <= 515 && window.innerHeight > 540));
+    const bottom = sheet ? Math.max(90, Math.min(h, drawer.offsetTop + this.shell.getBoundingClientRect().top - rect.top)) : h;
     this.host.dataset.compact = String(w < 725 || bottom - tour < 390);
     this.host.dataset.tiny = String(w < 475 || bottom - tour < 255);
     const top = Math.max(0, this.tools.getBoundingClientRect().bottom - rect.top + 3);
@@ -226,7 +234,7 @@ export class ContagionEngine3D {
 
   private fit() {
     const { view, selectedSector } = this.props;
-    this.pose = compose(view, selectedSector, this.height, this.bounds, this.profile);
+    this.pose = compose(view, selectedSector, this.height, this.bounds, this.profile, this.portrait.matches ? this.survey : undefined);
     this.controls.maxDistance = Math.max(72, this.pose.orbit.radius * 2.4);
     if (!this.manual) this.flying = 1.1;
   }
@@ -270,7 +278,67 @@ export class ContagionEngine3D {
     return labelAnchor(this.scratch, id, this.props.view, this.basement.depth.get(id) ?? TABLE.thickness);
   }
 
+  private projectPhoneTags() {
+    const { view, selectedSector } = this.props;
+    const { top, bottom } = this.bounds;
+    let roof = Infinity, foot = -Infinity;
+    const include = (x: number, y: number, z: number) => {
+      const p = this.scratch.set(x,y,z).project(this.camera);
+      const sy = (1 - p.y) * this.height / 2;
+      roof = Math.min(roof, sy);
+      foot = Math.max(foot, sy);
+    };
+    for (const point of this.survey.outline) include(...point);
+    const north: Tag[] = [], south: Tag[] = [];
+    for (const tag of this.tags) {
+      const { id } = tag, [x,z] = LAYOUT[id].core;
+      const depth = this.basement.depth.get(id) ?? TABLE.thickness;
+      for (const dx of [-.77,.77]) for (const dz of [-.59,.59]) include(x + dx, -depth, z + dz);
+      const p = phonePin(this.scratch, id, view, depth).project(this.camera);
+      tag.x = (1 + p.x) * this.width / 2;
+      tag.y = (1 - p.y) * this.height / 2;
+      (northRail(id, view) ? north : south).push(tag);
+    }
+
+    // The section changes height while scrubbing. Center its running total in
+    // the clear space over the roofs without feeding that measurement back
+    // into the camera's aperture.
+    if (view === "basement") {
+      const room = Math.max(0, Math.floor(roof - top));
+      this.tools.style.setProperty("--roof-clearance", `${room}px`);
+      this.tools.dataset.caption = selectedSector || room < 24 ? "hidden" : room < 90 ? "line" : "full";
+    }
+
+    const place = (row: Tag[], above: boolean) => {
+      if (!row.length) return;
+      row.sort((a,b) => a.x - b.x);
+      const h = Math.max(...row.map(tag => tag.height));
+      const space = (above ? roof - top : bottom - foot) - h;
+      const gap = Math.min(view === "basement" ? 96 : 56, Math.max(6, space * .62));
+      const y = Math.round(above ? roof - gap - h : foot + gap);
+      row.forEach((tag, i) => {
+        const { leader, element } = tag;
+        const x = (i + .5) * this.width / row.length;
+        // Once a pinch consumes a rail, relinquish it rather than covering
+        // the model. The focused building is already named in the sheet.
+        tag.visible = !selectedSector && space >= 6 && tag.x >= 0 && tag.x <= this.width;
+        leader.style.visibility = element.style.visibility = tag.visible ? "visible" : "hidden";
+        if (!tag.visible) return;
+        leader.setAttribute("x1", String(tag.x));
+        leader.setAttribute("y1", String(tag.y));
+        leader.setAttribute("x2", String(x));
+        leader.setAttribute("y2", String(above ? y + h : y));
+        tag.x = Math.round(x - tag.width / 2);
+        tag.y = y;
+        element.style.transform = `translate3d(${tag.x}px,${y}px,0)`;
+      });
+    };
+    place(north, true);
+    place(south, false);
+  }
+
   private projectTags() {
+    if (this.portrait.matches) return this.projectPhoneTags();
     const { left, right, top, bottom } = this.bounds;
     const { selectedSector, view } = this.props;
     for (const tag of this.tags) {
@@ -324,7 +392,7 @@ export class ContagionEngine3D {
     const { frame, hoveredSector, view, result } = this.props;
     const hit = this.hit, arc = hit?.arc;
     const id = hoveredSector ?? hit?.sector;
-    if (!id && !arc) {
+    if ((!id && !arc) || (this.portrait.matches && !hit)) {
       if (this.tooltip.style.visibility !== "hidden") this.tooltip.style.visibility = "hidden";
       this.tooltipKey = "";
       return;

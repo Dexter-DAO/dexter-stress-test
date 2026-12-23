@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, PanelLeftClose, RotateCcw, SlidersHorizontal, Unplug } from "lucide-react";
+import { ArrowUpRight, Check, PanelLeftClose, RotateCcw, SlidersHorizontal, Unplug, X } from "lucide-react";
 import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTOR_LABELS, SECTORS } from "../engine/edgarData";
 import type { SectorId, SimulationInputParams, SimulationResult, YearlyFrame } from "../engine/types";
 import { ipoModes, sliders, sliderValue, stressColor, type Slider } from "./model";
@@ -98,6 +98,7 @@ export default function ControlDock({
         <button className="reset-all" onClick={() => onChange(defaults)} title="Reset the current preset">Reset</button>
         <button className="icon-btn" aria-label="Collapse stress controls" aria-expanded onClick={onToggle}>
           <PanelLeftClose size={17} />
+          <X className="sheet-close" size={19} />
         </button>
       </div>
       <div className="dock-body scroll-area">
