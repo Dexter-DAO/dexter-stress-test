@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { Check, Copy, Download, Link2 } from "lucide-react";
 import type { SceneActions } from "../scene/ContagionCanvas3D";
+import { appName } from "./model";
 import ResearchDialog from "./ResearchDialog";
 import { art, describeView, renderShareCard, type ShareView } from "./shareCard";
 
@@ -78,7 +79,7 @@ export default function ShareModal(props: ShareView & { sceneRef: RefObject<Scen
   }
 
   return (
-    <ResearchDialog title="Share this stress test" subtitle={view.summary} onClose={props.onClose}>
+    <ResearchDialog title="Share this view" subtitle={view.summary} onClose={props.onClose}>
       <div className="share-view">
         <div className="permalink">
           <input aria-label="Permalink URL" readOnly value={link} onFocus={e => e.target.select()} />
@@ -89,7 +90,7 @@ export default function ShareModal(props: ShareView & { sceneRef: RefObject<Scen
         </div>
         <div className="share-thumbnail" aria-live="polite">
           {preview?.url ? (
-            <img src={preview.url} alt={`Stress test PNG preview: ${view.summary}`} width="1600" height="900" />
+            <img src={preview.url} alt={`${appName}: ${view.summary}`} width="1600" height="900" />
           ) : preview ? "PNG export is unavailable in this browser." : "Preparing the PNG card…"}
         </div>
         {preview?.url && !preview.hasScene && (

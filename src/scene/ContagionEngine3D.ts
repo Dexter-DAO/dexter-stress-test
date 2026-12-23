@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { SECTOR_LABELS, SECTORS } from "../engine/edgarData";
 import type { ArcFlowTelemetry, SectorId } from "../engine/types";
-import { money } from "../components/model";
+import { money, phoneView } from "../components/model";
 import type { ContagionCanvas3DProps } from "./ContagionCanvas3D";
 import { ArcFlows } from "./arcFlows";
 import { BrandAtlas } from "./brandAtlas";
-import { compose, focalLength, labelAnchor, labelBelow, northRail, phoneSurvey, setLens, surveyPin, type Pose, type ScenePhoto } from "./camera";
+import { compose, focalLength, labelAnchor, labelBelow, northRail, phoneSurvey, setLens, surveyPin, type Aperture, type Pose, type ScenePhoto } from "./camera";
 import { Finishes } from "./fabrication";
 import { cumulativeLoss, LAYOUT, TABLE } from "./layout";
 import { billionsPerUnit, LossBasement } from "./lossBasement";
@@ -52,22 +52,24 @@ export class ContagionEngine3D {
   private readonly flows = new ArcFlows();
   private readonly basement = new LossBasement();
   private readonly tags: Tag[];
+  private readonly figure: HTMLElement;
   private readonly tooltip: HTMLDivElement;
   private readonly resizeObserver = new ResizeObserver(() => this.measure());
   private readonly listeners = new AbortController();
   private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  private readonly portrait = window.matchMedia("(max-width: 640px) and (orientation: portrait)");
+  private readonly portrait = window.matchMedia(phoneView);
   private readonly survey: ReturnType<typeof phoneSurvey>;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly scratch = new THREE.Vector3();
   private readonly orbit = new THREE.Spherical();
   private readonly center = new THREE.Vector2();
-  private readonly bounds = { left: 0, right: 1, top: 0, bottom: 1 };
+  private readonly bounds: Aperture = { left: 0, right: 1, top: 0, bottom: 1 };
   private pose!: Pose;
   private width = 0;
   private height = 0;
   private ratio = 1;
+  private towerScale = 1;
   private unit = 25;
   private profile: ReturnType<LossBasement["profile"]> = [];
   private manual = false;
@@ -90,6 +92,7 @@ export class ContagionEngine3D {
     private readonly host: HTMLDivElement, private readonly canvas: HTMLCanvasElement,
     context: WebGL2RenderingContext, private props: ContagionCanvas3DProps,
   ) {
+    this.figure = host.parentElement!.querySelector<HTMLElement>(".loss-figure")!;
     this.tooltip = host.querySelector<HTMLDivElement>("[data-flow-tooltip]")!;
     this.renderer = new THREE.WebGLRenderer({ canvas, context, preserveDrawingBuffer: true });
     this.print = new PrintPass(this.renderer);
@@ -136,6 +139,7 @@ export class ContagionEngine3D {
     window.visualViewport?.addEventListener("resize", this.measure, { signal });
     document.addEventListener("visibilitychange", this.visibility, { signal });
     this.resizeObserver.observe(host);
+    this.resizeObserver.observe(this.figure);
     for (const tag of this.tags) this.resizeObserver.observe(tag.element);
     this.applyFrame();
     this.measure();
@@ -176,8 +180,8 @@ export class ContagionEngine3D {
     if (this.pose && this.props.view === "basement") this.fit();
   }
 
-  // The grid assigns exactly the space left by the bars, tour and filing sheet
-  // to the canvas. Use that aperture for the lens, raycasts and label rails.
+  // Keep the drawing buffer and pointer coordinates full-size. Wide views
+  // can frame the left corner separately; small views start below the type.
   private measure = () => {
     const rect = this.host.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
@@ -198,6 +202,14 @@ export class ContagionEngine3D {
       tag.width = tag.element.offsetWidth;
       tag.height = tag.element.offsetHeight;
     }
+    const figure = this.figure.getBoundingClientRect();
+    const right = Math.ceil(figure.right - rect.left) + 16;
+    const bottom = Math.max(0, Math.ceil(figure.bottom - rect.top) + 8);
+    const share = !this.props.selectedSector && w >= 970 && h > 390;
+    this.bounds.corner = share ? { right, bottom } : undefined;
+    this.bounds.top = share ? 0 : Math.min(bottom, h - 1);
+    this.canvas.style.setProperty("--clear-x", `${share ? right : w}px`);
+    this.canvas.style.setProperty("--clear-y", `${bottom}px`);
     this.tooltipKey = "";
     this.fit();
     if (this.manual && resized) {
@@ -216,7 +228,7 @@ export class ContagionEngine3D {
 
   private updateCamera(alpha: number) {
     if (!this.manual) {
-      const { orbit: destination, target, center, fov } = this.pose;
+      const { orbit: destination, target, center, fov, towerScale } = this.pose;
       const spherical = this.orbit.setFromVector3(this.scratch.subVectors(this.camera.position, this.controls.target));
       const angle = destination.theta - spherical.theta;
       spherical.theta += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
@@ -229,6 +241,7 @@ export class ContagionEngine3D {
       this.controls.target.lerp(target, alpha);
       this.camera.position.setFromSpherical(spherical).add(this.controls.target);
       this.center.lerp(center, alpha);
+      this.towerScale = lerp(this.towerScale, towerScale, alpha);
       this.camera.lookAt(this.controls.target);
       setLens(this.camera, this.center, this.width, this.height);
     } else this.controls.update();
@@ -244,7 +257,7 @@ export class ContagionEngine3D {
     for (const tag of this.tags) {
       if (tag.district.tick(alpha)) this.renderer.shadowMap.needsUpdate = true;
     }
-    this.basement.tick(alpha);
+    this.basement.tick(alpha, this.towerScale);
     this.highlight(focus);
     this.flows.tick(dt, alpha, this.split, this.seal, focus, this.hit?.arc?.id ?? null);
   }
@@ -279,20 +292,12 @@ export class ContagionEngine3D {
       (northRail(id, view, portrait) ? north : south).push(tag);
     }
 
-    // The section changes height while scrubbing. Center its running total in
-    // the clear space over the roofs without feeding that measurement back
-    // into the camera's aperture.
-    if (view === "basement") {
-      const room = Math.max(0, Math.floor(roof - top));
-      this.host.style.setProperty("--roof-clearance", `${room}px`);
-      this.host.dataset.caption = selectedSector || room < 24 ? "hidden" : room < 90 ? "line" : "full";
-    }
-
     const place = (row: Tag[], above: boolean) => {
       if (!row.length) return;
       row.sort((a,b) => a.x - b.x);
       const h = Math.max(...row.map(tag => tag.height));
-      const space = (above ? roof - top : bottom - foot) - h;
+      const ceiling = this.bounds.corner?.bottom ?? top;
+      const space = (above ? roof - ceiling : bottom - foot) - h;
       const gap = Math.min(view === "basement" ? 96 : 56, Math.max(6, space * .62));
       const y = Math.round(above ? roof - gap - h : foot + gap);
       // Line up the readings with the model rather than the screen edges on
@@ -300,9 +305,10 @@ export class ContagionEngine3D {
       const extent = (east - west) * (view === "map" && !above ? 1.2 : view === "basement" ? .86 : 1);
       const minimum = row.length * (Math.max(...row.map(tag => tag.width)) + 12);
       const span = portrait ? this.width : Math.min(this.width, Math.max(extent, minimum));
+      const left = (this.width - span) / 2;
       row.forEach((tag, i) => {
         const { leader, element } = tag;
-        const x = (this.width - span) / 2 + (i + .5) * span / row.length;
+        const x = left + (i + .5) * span / row.length;
         // Once a pinch consumes a rail, relinquish it rather than covering
         // the model. The focused building is already named in the sheet.
         tag.visible = !selectedSector && space >= 6 && tag.x >= 0 && tag.x <= this.width;
@@ -322,6 +328,7 @@ export class ContagionEngine3D {
   }
 
   private projectTags() {
+    this.canvas.toggleAttribute("data-fade", this.manual || this.flying > 0 || !!this.props.selectedSector);
     if (this.portrait.matches || !this.manual) return this.projectPerimeter();
     const { left, right, top, bottom } = this.bounds;
     const { view } = this.props;
@@ -345,7 +352,9 @@ export class ContagionEngine3D {
           tag.y = next + tag.height <= bottom ? next : other.y - tag.height - 3;
         }
       }
-      if (tag.y < top || tag.y + tag.height > bottom + 1) tag.visible = false;
+      const corner = this.bounds.corner;
+      if (tag.y < top || tag.y + tag.height > bottom + 1 ||
+        (corner && tag.x < corner.right && tag.y < corner.bottom)) tag.visible = false;
       else placed.push(tag);
     }
     for (const { element, visible, x, y } of this.tags) {
@@ -398,15 +407,20 @@ export class ContagionEngine3D {
     const tag = !hit && this.tags.find(t => t.id === id);
     const x = tag ? tag.x : (1 + this.pointer.x) * this.width / 2;
     const y = tag ? tag.y : (1 - this.pointer.y) * this.height / 2;
-    const { top, bottom, right } = this.bounds;
+    const { top, bottom, right, corner } = this.bounds;
     const tx = clamp(x + 17 + this.tipWidth < right ? x + 17 : x - 17 - this.tipWidth, 4, right - this.tipWidth - 4);
-    const ty = clamp(y - this.tipHeight - 14 > top ? y - this.tipHeight - 14 : y + 30, top, bottom - this.tipHeight);
+    const ceiling = corner && tx < corner.right ? corner.bottom : top;
+    const ty = clamp(y - this.tipHeight - 14 > ceiling ? y - this.tipHeight - 14 : y + 30, ceiling, bottom - this.tipHeight);
     this.tooltip.style.visibility = "visible";
     this.tooltip.style.transform = `translate3d(${Math.round(tx)}px,${Math.round(ty)}px,0)`;
   }
 
   private pick(event: PointerEvent): Hit {
     const rect = this.canvas.getBoundingClientRect();
+    const { top, corner } = this.bounds;
+    if (event.clientY - rect.y < top || (corner && event.clientX - rect.x < corner.right && event.clientY - rect.y < corner.bottom)) {
+      return { sector: null, arc: null };
+    }
     this.pointer.set(2 * (event.clientX - rect.x) / rect.width - 1, 1 - 2 * (event.clientY - rect.y) / rect.height);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const { ray } = this.raycaster;
@@ -544,6 +558,7 @@ export class ContagionEngine3D {
     const labels: ScenePhoto["labels"] = [];
     this.tick(0, 1);
     try {
+      if (!this.manual) this.basement.tick(1, 1);
       this.print.resize(width, height, 2);
       this.print.render(this.scene, camera);
       ctx.imageSmoothingQuality = "high";
@@ -559,6 +574,7 @@ export class ContagionEngine3D {
       }
       return { canvas, labels, focus: null };
     } finally {
+      this.basement.tick(1, this.towerScale);
       this.print.resize(this.width, this.height, this.ratio);
       this.print.render(this.scene, this.camera);
       this.invalidate();

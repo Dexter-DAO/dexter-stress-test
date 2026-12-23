@@ -7,19 +7,20 @@ import type { CameraView } from "../scene/layout";
 import ControlDock from "./ControlDock";
 import FilingXRayDrawer from "./FilingXRayDrawer";
 import GuidedTour, { beats } from "./GuidedTour";
+import LossFigure from "./LossFigure";
 import MonteCarloModal from "./MonteCarloModal";
 import ShareModal from "./ShareModal";
-import TelemetryRibbon from "./TelemetryRibbon";
 import TimelineBar from "./TimelineBar";
 import TopHeader from "./TopHeader";
+import UnderlineSwitch from "./UnderlineSwitch";
 import WatchlistModal from "./WatchlistModal";
-import { firstYear, lastYear, permalink, readView, regimes, type ModalId } from "./model";
+import { firstYear, lastYear, permalink, phoneView, readView, regimes, type ModalId } from "./model";
 
 const Scene = memo(ContagionCanvas3D);
 const compactView = "(max-width: 1000px), (max-height: 540px)";
 const compact = () => window.matchMedia(compactView).matches;
 
-// Keep the scene's layout measurements out of the synchronous KPI update.
+// Keep the scene's layout measurements out of the synchronous loss update.
 // Defer the frame and its backing comparison together, never pointer inputs.
 function Network({ frame, comparison, result, ...interactions }: ComponentProps<typeof ContagionCanvas3D>) {
   const snapshot = useMemo(() => ({ frame, comparison, result }), [frame, comparison, result]);
@@ -39,6 +40,7 @@ export default function App() {
   const [hovered, setHovered] = useState<SectorId | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [narrow, setNarrow] = useState(compact);
+  const [phone, setPhone] = useState(() => window.matchMedia(phoneView).matches);
   const [modal, setModal] = useState<ModalId | null>(null);
   const [tour, setTour] = useState<number | null>(null);
   const touring = tour !== null;
@@ -101,15 +103,19 @@ export default function App() {
       else setControlsOpen(false);
     }
     const viewport = window.matchMedia(compactView);
+    const portrait = window.matchMedia(phoneView);
     const onResize = () => {
       if (viewport.matches) setControlsOpen(false);
       setNarrow(viewport.matches);
+      setPhone(portrait.matches);
     };
     window.addEventListener("keydown", onKey);
     viewport.addEventListener("change", onResize);
+    portrait.addEventListener("change", onResize);
     return () => {
       window.removeEventListener("keydown", onKey);
       viewport.removeEventListener("change", onResize);
+      portrait.removeEventListener("change", onResize);
     };
   }, [modal, touring, selected, select]);
 
@@ -139,34 +145,31 @@ export default function App() {
     setModal(id);
   }
 
+  const regimeSwitch = (
+    <UnderlineSwitch className="regime-switch" label="Credit architecture" choices={regimes}
+      value={regime} onChange={next => { setTour(null); setRegime(next); }} />
+  );
+
   return (
     <main className="observatory" data-regime={regime}>
       <TopHeader
-        regime={regime}
-        onRegime={next => { setTour(null); setRegime(next); }}
+        regimeSwitch={!phone && regimeSwitch}
         onOpen={openModal}
         touring={touring}
         onTour={() => touring ? setTour(null) : visit(0)}
       />
-      <div className="telemetry">
-        <TelemetryRibbon
+      {touring && (
+        <GuidedTour
+          step={tour}
           result={result}
           baseline={comparison.baseline}
-          onSelect={select}
-          onCompare={() => openModal("monte-carlo")}
+          onStep={visit}
+          onExit={() => setTour(null)}
         />
-        {touring && (
-          <GuidedTour
-            step={tour}
-            result={result}
-            baseline={comparison.baseline}
-            onStep={visit}
-            onExit={() => setTour(null)}
-          />
-        )}
-      </div>
+      )}
       <div className="stage">
         <div className="scene-viewport" inert={narrow && controlsOpen}>
+          <LossFigure result={result} baseline={comparison.baseline} onCompare={() => openModal("monte-carlo")} />
           <Network
             frame={frame}
             comparison={comparison}
@@ -206,6 +209,7 @@ export default function App() {
       <TimelineBar
         frame={frame}
         result={result}
+        regimeSwitch={phone && regimeSwitch}
         view={view}
         onView={changeView}
         controlsOpen={controlsOpen}

@@ -2,7 +2,7 @@
   <img src="https://raw.githubusercontent.com/Dexter-DAO/dexter-x402-sdk/main/assets/dexter-wordmark.svg" alt="Dexter" width="240">
 </p>
 
-<h1 align="center">The 2027 AI Buildout Stress Test</h1>
+<h1 align="center">The AI Balance Sheet</h1>
 
 <p align="center">
   An interactive 3D stress test of systemic credit contagion across the 2026-2032 AI infrastructure buildout, calibrated to 60 SHA-256-verified documents across 51 SEC filings.
@@ -78,7 +78,7 @@ The one-click **Break Broadcom** preset in the control dock loads `T2 Credit Cru
 
 ## Mobile Layout
 
-Portrait viewports (`440x956`, `402x874`, `390x844`) route all seven sector callouts around the outer perimeter with hairline leader lines across Diorama, Loss Basement, and Top-Down Map views, paired with a four-column KPI bar and iOS safe-area insets.
+Tap the seven-year loss figure to open the 500-path Monte Carlo comparison. On phones, the credit and camera switches sit beside each other below the scene. The seven sector labels stay outside the model in all three views.
 
 <p align="center">
   <img src="docs/mobile-views.png" alt="iPhone views of Diorama, Loss Basement, and Top-Down Map on stress.dexter.cash" width="100%">
@@ -109,7 +109,7 @@ npm run dev       # Local server at http://127.0.0.1:4173
 npm run build     # Type-check (tsc -b) and production bundle into dist/
 ```
 
-Static production assets in `dist/` deploy directly to nginx, Cloudflare Pages, or Vercel (`vercel.json` included). Social previews use `/og-preview.png` (`1600x900`).
+Static production assets in `dist/` deploy directly to nginx, Cloudflare Pages, or Vercel (`vercel.json` included). Social previews use `/og-preview.png` and `/og-preview.mp4` (`1600x900`).
 
 ---
 

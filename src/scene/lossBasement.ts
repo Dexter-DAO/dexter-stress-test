@@ -46,6 +46,7 @@ export class LossBasement {
   private readonly decks = instances(new THREE.BoxGeometry(1.035, 1, 1.035), finish("#464D55", .32, .65));
   private readonly lines: THREE.InstancedMesh;
   private readonly transform = new THREE.Matrix4();
+  private scale = 1;
   private dirty = true;
 
   constructor() {
@@ -92,8 +93,9 @@ export class LossBasement {
     });
   }
 
-  tick(alpha: number) {
-    if (!this.dirty) return false;
+  tick(alpha: number, scale: number) {
+    if (!this.dirty && this.scale === scale) return false;
+    this.scale = scale;
     this.dirty = false;
     let count = 0;
     for (const tower of this.floors) {
@@ -120,16 +122,17 @@ export class LossBasement {
           continue;
         }
         const w = 1.48 - i * .078, d = 1.11 - i * .057;
-        const h = floor.height;
-        const low = y - h - floor.flange;
+        // Scale the drawing and its pick boxes together, never the loss data.
+        const h = floor.height * scale, flange = floor.flange * scale;
+        const low = y - h - flange;
         floor.box.min.set(x - w / 2, low, z - d / 2);
         floor.box.max.set(x + w / 2, y, z + d / 2);
         this.transform.makeScale(w, Math.max(.0001, h), d).setPosition(x, y - h / 2, z);
         this.panels.setMatrixAt(count, this.transform);
         this.ribs.setMatrixAt(count, this.transform);
-        this.transform.makeScale(w, floor.flange, d).setPosition(x, low + floor.flange / 2, z);
+        this.transform.makeScale(w, flange, d).setPosition(x, low + flange / 2, z);
         this.decks.setMatrixAt(count, this.transform);
-        this.transform.makeScale(w, floor.flange * .55, d).setPosition(x, low + floor.flange * .39, z);
+        this.transform.makeScale(w, flange * .55, d).setPosition(x, low + flange * .39, z);
         this.lines.setMatrixAt(count, this.transform);
         this.lines.setColorAt(count, floor.color);
         y = low;

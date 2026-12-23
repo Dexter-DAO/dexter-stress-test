@@ -111,12 +111,23 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
 .stage {
   position: relative;
   display: grid;
+  grid-row: 3;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
   margin-inline: var(--safe-left) var(--safe-right);
   overflow: hidden;
 }
-.scene-viewport { position: relative; grid-area: 1 / 2; min-width: 0; min-height: 0; }
+.scene-viewport {
+  position: relative;
+  grid-area: 1 / 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  container: viewport / size;
+}
 
 /* The projected names are part of the drawing. No plaque under the type. */
 .contagion-field, .contagion-field canvas, .label-leaders {
@@ -134,6 +145,13 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
 }
 .contagion-field canvas { cursor: grab; touch-action: none; -webkit-touch-callout: none; }
 .contagion-field canvas:active { cursor: grabbing !important; }
+/* Close-ups put neighbouring roofs outside the fitted plot. Free orbits
+   and camera moves can also carry a building through the readout. */
+.contagion-field:is([data-focus], [data-fallback]) { grid-area: 2 / 1; }
+.contagion-field canvas[data-fade] {
+  mask-image: linear-gradient(transparent var(--clear-y), black calc(var(--clear-y) + min(52px, 12%))),
+    linear-gradient(to right, transparent var(--clear-x), black calc(var(--clear-x) + 98px));
+}
 .label-leaders { pointer-events: none; }
 .label-leaders line {
   visibility: hidden;
@@ -172,7 +190,7 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
 .contagion-field[data-view="map"] [data-sector] small { grid-column: 1 / -1; }
 .contagion-field[data-compact="true"] [data-sector] { font-size: 12px; }
 .contagion-field[data-compact="true"] [data-sector] span { font-size: 11px; }
-.basement-key, .scene-fallback { display: none; }
+.scene-fallback { display: none; }
 .contagion-field[data-fallback] {
   display: flex;
   flex-wrap: wrap;
@@ -244,23 +262,6 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
   }
   .contagion-field[data-view="map"] [data-sector] small i { display: block; font-size: 0; }
   .contagion-field[data-view="basement"] [data-sector] { width: calc(100% / 7 - 1px); }
-  .contagion-field:is([data-caption="line"], [data-caption="full"]) .basement-key {
-    position: absolute;
-    inset: 0 0 auto;
-    height: var(--roof-clearance);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px 8px;
-    font-size: 12px;
-    color: var(--secondary);
-    pointer-events: none;
-  }
-  .basement-key b { color: var(--ink); font: 500 12px/1.1 var(--mono); }
-  .basement-key strong { font: 400 11px/1.4 var(--mono); }
-  .contagion-field[data-caption="full"] .basement-key { flex-direction: column; font-size: 14px; }
-  .contagion-field[data-caption="full"] .basement-key b { font-size: clamp(26px, 7.8vw, 36px); letter-spacing: -.055em; }
-  .contagion-field[data-caption="full"] .basement-key strong { font-size: 12px; }
 }
 
 /* Both switches measure the active label. Keep the wider button tappable. */
@@ -304,86 +305,84 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
   font-size: 15px;
   border-bottom: 1px solid var(--hairline);
 }
-.brand, .brand a, .brand h1, .header-actions, .header-actions button {
+.brand, .brand a, .header-actions, .header-actions button {
   display: flex;
   align-items: center;
   white-space: nowrap;
 }
-.brand { gap: 15px; }
+.brand { gap: 13px; }
 .brand a { min-height: 44px; }
 .brand img { width: 98px; height: auto; display: block; margin-left: -1.5px; }
-.brand h1 { display: block; font-weight: 540; font-size: 16px; letter-spacing: -.015em; }
-.brand h1::before {
-  content: "";
-  display: inline-block;
-  width: 1px;
-  height: 1.15em;
-  margin-right: 15px;
-  vertical-align: -.22em;
-  background: #ffffff47;
-  transform: skewX(-18deg);
-}
+.brand > span { color: #81878e; font-size: 1.24em; font-weight: 320; }
+.brand h1 { font-weight: 540; font-size: 16px; letter-spacing: -.015em; }
 .regime-switch { --line: var(--signal); align-self: stretch; }
 .header-actions { justify-self: end; gap: clamp(16px, 2vw, 34px); }
 .header-actions button { min-height: 44px; justify-content: center; color: var(--secondary); }
 .header-actions svg { display: none; }
 .header-actions button:is(:hover, :focus-visible, [aria-expanded="true"]),
-.dock-launch:is(:hover, :focus-visible), .metric:is(:hover, :focus-visible) .metric-label {
+.dock-launch:is(:hover, :focus-visible) {
   color: var(--ink);
   text-decoration-line: underline;
 }
 
-/* One ledger; numbers and status share a baseline. */
-.ledger {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-bottom: 1px solid var(--hairline);
+/* The lens measures the actual typeset figure, including any breach text. */
+.loss-figure {
+  grid-area: 1 / 1;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gutter));
+  margin: clamp(14px, 2.9cqh, 36px) 0 8px var(--gutter);
+  pointer-events: none;
 }
-.metric {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto auto;
+.loss-figure button {
+  display: flex;
+  min-height: 44px;
   align-items: baseline;
-  justify-content: start;
-  align-content: center;
-  gap: 4px clamp(8px, .85vw, 16px);
-  height: 75px;
-  padding-inline-start: var(--left);
-  text-align: left;
+  gap: .23em;
+  color: var(--ink);
+  font-size: clamp(38px, min(4.25cqw, 7.4cqh), 68px);
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.065em;
+  line-height: 1.04;
   white-space: nowrap;
-  outline-offset: -3px;
-  container-type: inline-size;
+  pointer-events: auto;
 }
-.metric + .metric::before {
-  content: "";
-  position: absolute;
-  inset: 16px auto 16px 0;
-  width: 1px;
-  background: var(--hairline);
+.loss-figure button:hover { color: #fff; }
+.loss-figure small {
+  font-size: .48em;
+  letter-spacing: -.04em;
+  font-weight: 490;
 }
-.metric strong {
-  font: 500 clamp(21px, 1.75vw, 30px)/1.1 var(--mono);
-  letter-spacing: -.055em;
+.loss-figure figcaption {
+  margin-top: 6px;
+  color: #aeb4bc;
+  font-size: clamp(12px, .93vw, 15px);
+  letter-spacing: -.01em;
+  line-height: 1.45;
 }
-.metric-label {
-  grid-area: 2 / 1 / 3 / -1;
-  color: var(--secondary);
-  font-size: 13px;
-  line-height: 1.3;
-  font-weight: 470;
+.loss-figure figcaption span { white-space: nowrap; }
+.loss-figure figcaption span::before { content: " · "; }
+@container viewport (width < 1060px) {
+  .loss-figure figcaption span { display: block; }
+  .loss-figure figcaption span::before { content: none; }
 }
-.metric small { grid-area: 1 / 2; font: 400 12px/1.2 var(--mono); letter-spacing: -.025em; }
-.metric-issuer small { font-size: 11px; }
-.phone-metric { display: none; }
-@container (width < 220px) {
-  .metric strong[data-long="true"] { font-size: min(20px, 11cqw); }
-  .metric small { font-size: 10.5px; }
+@media (max-width: 640px) and (orientation: portrait) {
+  .loss-figure { margin: clamp(16px, 4.5cqh, 46px) auto 8px; text-align: center; }
+  .loss-figure button { margin-inline: auto; font-size: clamp(34px, min(11.5vw, 7.5cqh), 58px); }
+  .loss-figure figcaption { font-size: clamp(10.5px, 3.16vw, 14px); }
+}
+@container viewport (height < 390px) {
+  .loss-figure { margin-top: 7px; }
+  .loss-figure button { min-height: 0; font-size: 28px; }
+  .loss-figure figcaption { margin-top: 2px; font-size: 11px; }
 }
 
 /* The controls share one glass edge. Only the expanded event ledger floats. */
 .timeline {
   position: relative;
   display: grid;
+  grid-row: 4;
   grid-template-columns: minmax(max-content, 1fr) minmax(352px, 35%) minmax(0, 1fr);
   grid-template-rows: 63px;
   gap: clamp(16px, 2.25vw, 46px);
@@ -488,8 +487,6 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
   .regime-switch, .header-actions { gap: 20px; }
   .view-controls { --space: 14px; }
   .feed-header { font-size: 12px; gap: 7px; }
-  .metric { height: 69px; }
-  .metric-label { font-size: 12px; }
 }
 @media (min-width: 1081px) and (max-width: 1160px) {
   .timeline { grid-template-columns: auto 352px minmax(0, 1fr); gap: 12px; }
@@ -504,28 +501,12 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
   .header-actions span { display: none; }
   .brand { gap: 10px; }
   .brand img { width: 89px; }
-  .brand h1::before { margin-right: 10px; }
-  .metric { padding-inline-start: 16px; }
-  .metric:first-child { padding-inline-start: var(--left); }
   .timeline { grid-template-columns: auto minmax(352px, 1fr) auto; gap: 16px; }
   .event-summary { display: none; }
 }
 @media (max-width: 940px) {
   .command-bar { grid-template-columns: auto 1fr auto; }
   .regime-switch { justify-self: center; }
-  .metric {
-    height: 82px;
-    grid-template-columns: auto;
-    grid-template-rows: auto auto 14px;
-    justify-content: center;
-    text-align: center;
-    row-gap: 2px;
-  }
-  .metric, .metric:first-child { padding-inline: 0; }
-  .metric small { display: block; grid-area: 3 / 1; min-height: 14px; line-height: 14px; }
-  .metric small:where(.phone-metric) { color: var(--muted); }
-  .metric:first-child .phone-metric { display: none; }
-  .metric strong, .metric strong[data-long="true"] { font-size: min(20px, 18cqw); }
   .dock-launch span { display: none; }
   .dock-launch { width: 44px; justify-content: space-between; }
   .dock-launch::after { margin-left: 0; }
@@ -556,64 +537,78 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
   .dock-launch::after { margin-left: calc(var(--space) - 9px); }
   .scrubber { grid-area: 2 / 1 / 3 / -1; }
 }
-@media (max-width: 640px) {
-  .ledger { grid-template-columns: 1.33fr 1.08fr 1fr 1fr; margin-inline: 0; }
-  .metric { height: 77px; }
-  .metric:first-child .phone-metric { display: block; }
-  .metric:nth-child(2), .wide-metric { display: none; }
-  .phone-metric { display: inline; }
-  .metric-label { font-size: clamp(10.5px, 2.8vw, 12px); }
-  .metric strong, .metric strong[data-long="true"] { font-size: min(21px, 4.65vw, 18cqw); }
-  .metric small, .metric-issuer small { font-size: clamp(9px, 2.52vw, 11px); }
-  .metric + .metric::before { inset-block: 14px; }
-  .timeline {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 46px 50px 44px;
-    gap: 0;
+@media (max-width: 640px) and (orientation: portrait) {
+  .observatory {
+    --gutter: clamp(9px, 3vw, 16px);
+    --tap: clamp(40px, 4.65dvh, 44px);
+    --tabs: clamp(36px, 4.25dvh, 42px);
   }
-  .view-controls { --space: 3.5vw; font-size: clamp(12px, 3.16vw, 14px); }
-  .dock-launch { gap: 6px; }
-  .dock-launch::after { margin-left: calc(var(--space) - 6px); }
-  .view-switch { flex: 1; justify-content: space-between; gap: 0; }
-  .scrubber { margin-inline: -10px; }
-  .year-track b { font-size: clamp(11px, 3.15vw, 14px); }
-  .event-summary { display: block; }
-  .feed-header { justify-content: start; font-size: clamp(12px, 3.18vw, 14px); }
-  .feed-header svg { margin-left: auto; }
+  .command-bar { grid-template-rows: var(--tap); }
+  .brand { gap: 1.6vw; }
+  .brand img { width: clamp(52px, 16.5vw, 90px); }
+  .brand h1 { font-size: clamp(10.6px, 3.14vw, 15px); }
+  .brand a, .header-actions button { min-height: var(--tap); }
+  .header-actions button { width: min(10.7vw, 44px); }
+
+  /* Both switches stay one tap away. The scrubber shares the lower row
+     with the controls and the expandable event count. */
+  .timeline {
+    --tab-font: clamp(10.5px, 3.04vw, 14px);
+    grid-template-columns: var(--tap) minmax(0, 1.35fr) minmax(0, 1fr) var(--tap);
+    grid-template-rows: var(--tabs) var(--tap);
+    gap: 0;
+    font-size: var(--tab-font);
+  }
+  .view-controls { display: contents; }
+  .timeline .underline-switch { justify-content: space-between; gap: 0; align-self: stretch; font-size: inherit; }
+  .timeline .underline-switch::after { bottom: 0; }
+  .timeline .underline-switch button { min-height: var(--tabs); flex: 1 0 auto; }
+  .timeline .underline-switch button:first-child { justify-content: start; }
+  .timeline .underline-switch button:last-child { justify-content: end; }
+  .regime-switch { grid-area: 1 / 1 / 2 / 3; margin-right: 2.8vw; }
+  .view-switch { grid-area: 1 / 3 / 2 / -1; margin-left: 2.8vw; }
+  .view-switch::before {
+    content: "";
+    position: absolute;
+    inset: 30% auto 30% -2.8vw;
+    width: 1px;
+    background: #ffffff26;
+  }
+  .view-switch button:last-child span { font-size: 0; }
+  .view-switch span::before { content: attr(data-short); font-size: 0; }
+  .view-switch button:last-child span::before { font-size: var(--tab-font); }
+  .dock-launch { grid-area: 2 / 1; justify-content: center; }
+  .dock-launch span, .dock-launch::after { display: none; }
+  .scrubber { grid-area: 2 / 2 / 3 / 4; }
+  .play, .dock-launch, .feed-header, .year-track button { min-height: var(--tap); height: var(--tap); }
+  .play { width: var(--tap); }
+  .year-track b { font-size: clamp(10.5px, 2.92vw, 13px); }
+  .year-line, .year-track button i { top: 9px; }
+  .domino-feed { grid-area: 2 / 4; }
+  .feed-header { gap: 3px; }
+  .feed-header strong span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
   .feed-popover { width: 100%; max-height: min(50dvh, 470px); padding: 18px var(--gutter); }
   .feed-popover dd { font-size: 12px; }
 }
-@media (max-width: 515px) {
-  .brand h1 { font-size: clamp(12px, 2.95vw, 14px); }
-  .brand img { width: clamp(80px, 19vw, 96px); }
+@media (max-width: 489px) and (orientation: portrait) {
+  .view-switch button:first-child span { font-size: 0; }
+  .view-switch button:first-child span::before { font-size: var(--tab-font); }
 }
-@media (max-width: 436px) {
-  .brand h1 span { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
-  .brand h1 { font-size: clamp(12px, 3.22vw, 13px); }
-}
-@media (max-width: 375px) {
-  .observatory { --gutter: 10px; }
-  .dock-launch { width: 44px; }
-  .dock-launch span { display: none; }
-  .brand h1 { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
-  .regime-switch { font-size: 13px; }
-}
-@media (max-height: 760px) and (max-width: 640px) {
-  .command-bar { grid-template-rows: 44px 44px; }
-  .metric { height: 67px; }
-  .timeline { grid-template-rows: 44px 48px 44px; }
+@media (max-width: 374px) and (orientation: portrait) {
+  .view-switch button span { font-size: 0; }
+  .view-switch button span::before { font-size: var(--tab-font); }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   .observatory { --gutter: 12px; }
   .command-bar { grid-template-columns: auto 1fr auto; grid-template-rows: 44px; gap: 6px; }
-  .brand h1, .header-actions span, .metric small, .metric:first-child .phone-metric { display: none; }
+  .brand { gap: 7px; }
+  .brand img { width: min(12vw, 82px); }
+  .brand h1 { font-size: clamp(10.5px, 1.5vw, 14px); }
+  .header-actions span { display: none; }
   .header-actions svg { display: block; }
   .header-actions { grid-area: 1 / 3; gap: 0; }
-  .header-actions button { width: 44px; }
-  .regime-switch { grid-area: 1 / 2; justify-self: center; font-size: 12px; gap: 14px; }
-  .metric { height: 50px; grid-template-rows: auto auto; row-gap: 0; }
-  .metric strong { font-size: 17px; }
-  .metric-label { font-size: 11px; }
+  .header-actions button { width: clamp(32px, 5.1vw, 44px); }
+  .regime-switch { grid-area: 1 / 2; justify-self: center; font-size: clamp(10px, 1.55vw, 12px); gap: min(1.55vw, 14px); }
   .timeline { grid-template-rows: 48px; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; font-size: 12px; }
   .view-controls { --space: 10px; }
   .dock-launch { width: 44px; }
@@ -777,7 +772,7 @@ button, a, summary { color: inherit; text-underline-offset: .34em; }
 .filing h4 + p { margin-top: 3px; }
 .filing small { display: block; margin-top: 7px; }
 
-/* Tour copy flows with the ledger, so a longer step resizes the scene. */
+/* Tour copy takes its own row so a longer step resizes the scene. */
 .guided-tour, .tour-nav, .tour-steps, .tour-nav button, .permalink, .share-actions, .share-view button {
   display: flex;
   align-items: center;

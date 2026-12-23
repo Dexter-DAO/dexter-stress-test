@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { SECTORS, SECTOR_LABELS } from "../engine/edgarData";
 import type { SectorId, SimulationResult, ThreeRegimeComparison, YearlyFrame } from "../engine/types";
-import { lastYear, money } from "../components/model";
+import { money } from "../components/model";
 import { ContagionEngine3D } from "./ContagionEngine3D";
 import { cumulativeLoss, fracture, warningLevel, type CameraView } from "./layout";
 
@@ -46,25 +46,6 @@ function readout(id: SectorId, f: YearlyFrame) {
   }
 }
 
-function LossCaption({ frame, result, comparison }: ContagionCanvas3DProps) {
-  const through = (r: SimulationResult) => frame.year === lastYear
-    ? r.totalLossesUsdB : cumulativeLoss(r.yearlyTrace, frame.year);
-  const loss = through(result);
-  const baseline = through(comparison.baseline);
-  const delta = loss - baseline;
-  // At the end the ledger already shows both dollar figures.
-  const showRate = frame.year === lastYear && baseline > 0 && Math.abs(delta) > .05;
-  return (
-    <div className="basement-key" aria-live="polite">
-      <b>{showRate ? `${delta > 0 ? "+" : ""}${(delta / baseline * 100).toFixed(1)}%` : money(loss)}</b>
-      <span>Losses {showRate && "vs Baseline "}through {frame.year}</span>
-      {!showRate && Math.abs(delta) > .05 && <strong className={delta < 0 ? "positive" : "adverse"}>
-        {delta > 0 ? "+" : ""}{money(delta)} vs baseline
-      </strong>}
-    </div>
-  );
-}
-
 export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<ContagionEngine3D | null>(null);
@@ -107,8 +88,8 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
   }, [props]);
 
   return (
-    <div className="contagion-field" ref={host} data-view={view} role="group" aria-label={`Sector exposures in ${frame.year}`}>
-      {view === "basement" && <LossCaption {...props} />}
+    <div className="contagion-field" ref={host} data-view={view} data-focus={props.selectedSector ?? undefined}
+      role="group" aria-label={`Sector exposures in ${frame.year}`}>
       <p className="scene-fallback">WebGL 2 is unavailable. Select a sector to inspect its filings.</p>
       <svg className="label-leaders" aria-hidden="true">
         <defs>

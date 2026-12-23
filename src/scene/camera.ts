@@ -5,12 +5,20 @@ import { LAYOUT, TABLE, type CameraView } from "./layout";
 import type { Point } from "./fabrication";
 import type { LossBasement } from "./lossBasement";
 
-export interface Aperture { left: number; right: number; top: number; bottom: number }
+export interface Aperture {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  // A wide cross-section can use the sky to the right of the figure.
+  corner?: { right: number; bottom: number };
+}
 export interface Pose {
   target: THREE.Vector3;
   orbit: THREE.Spherical;
   center: THREE.Vector2;
   fov: number;
+  towerScale: number;
 }
 export interface ScenePhoto {
   canvas: HTMLCanvasElement;
@@ -86,19 +94,20 @@ export function northRail(id: SectorId, view: CameraView, portrait: boolean) {
 // edge has much more perspective magnification than the rear of the model.
 export function compose(view: CameraView, selected: SectorId | null, frameHeight: number,
   aperture: Aperture, towers: ReturnType<LossBasement["profile"]>, survey?: ReturnType<typeof phoneSurvey>): Pose {
-  const { left, right, top, bottom } = aperture;
+  const { left, right, top, bottom, corner } = aperture;
   const width = right - left, height = bottom - top;
   const ratio = width / height, narrow = width < 620;
   const section = view === "basement", map = view === "map";
   const phone = selected ? undefined : survey;
   const fov = map ? (phone ? 6 : 10) : section ? 21 : 27;
   const focal = focalLength(frameHeight, fov);
-  const theta = map ? 0 : section ? .43 : selected ? .13 : phone ? -1.035 : narrow && ratio < 1.16 ? -.44 : -.12;
+  const phoneYaw = -THREE.MathUtils.clamp(frameHeight / width * .61, 1.035, 1.15);
+  const theta = map ? 0 : section ? .43 : selected ? .13 : phone ? phoneYaw : narrow && ratio < 1.16 ? -.44 : -.12;
   // Turn the long side up the phone and adjust the pitch as Safari changes
   // height. Only the compact section can bleed the empty graphite rim.
   const pitch = selected ? studyPitch[selected] ?? .78 :
     phone ? Math.asin(THREE.MathUtils.clamp((height - 130) / (1.08 * width), .46, .84)) :
-      THREE.MathUtils.clamp(1.24 - ratio * .2, .72, .96);
+      THREE.MathUtils.clamp(1.18 - ratio * .23, .68, .96);
   const phi = map ? .04 : section ? Math.PI / 2 + .019 :
     Math.PI / 2 - pitch;
   const target = new THREE.Vector3(0, section ? -.11 : .55, 0);
@@ -133,18 +142,22 @@ export function compose(view: CameraView, selected: SectorId | null, frameHeight
     return new THREE.Vector3(v.dot(across), v.dot(up), v.dot(normal));
   };
   const ends: THREE.Vector3[] = [];
+  // In portrait the table is width-limited. Extend the vertical plotting
+  // scale below the slab, fixed for all years and regimes at this viewport.
+  const towerScale = phone && section ? THREE.MathUtils.clamp(frameHeight / width * 2 - .4, 1, 3.4) : 1;
+  const depth = (y: number) => TABLE.thickness + (y - TABLE.thickness) * towerScale;
   if (section || (phone && !map)) for (const { id, limit, current } of towers) {
     if (selected && id !== selected) continue;
     const [x,z] = LAYOUT[id].core;
-    corners(x,z,1.53,1.15,-limit);
-    if (section) ends.push(relative([x,-current,z]));
+    corners(x,z,1.53,1.15,-depth(limit));
+    if (section) ends.push(relative([x,-depth(current),z]));
   }
   const local = points.map(relative);
   const padX = phone ? 6 : Math.min(width * .045, selected ? 38 : 19);
   // Reserve a clear line of type on each exposed edge of the drawing.
   const rail = Math.min(height * .27, phone ? 60 : THREE.MathUtils.clamp(height * .1, map ? 55 : 46, map ? 68 : 62));
-  const caption = THREE.MathUtils.clamp(height * .35 - 65, 24, 74);
-  const padTop = selected ? Math.min(height * .13, 42) : section ? (phone ? caption : 14) : rail;
+  let padTop = selected ? Math.min(height * .13, 42) : section ? 14 :
+    corner ? corner.bottom + (map ? 48 : 38) : rail;
   const padBottom = selected ? Math.min(height * .18, 24) : section ? rail + 10 : rail;
   let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   function fits(r: number) {
@@ -157,6 +170,20 @@ export function compose(view: CameraView, selected: SectorId | null, frameHeight
       x1 = Math.max(x1, v.x * scale);
       y0 = Math.min(y0, -v.y * scale);
       y1 = Math.max(y1, -v.y * scale);
+    }
+    if (section && corner) {
+      // Keep the taller bank on the right free to rise above the readout.
+      // Allow for the full left half even when the breach text is absent,
+      // so switching regimes doesn't change the scale of the towers.
+      const mid = (left + right) / 2;
+      let roof = Infinity;
+      for (const v of local) {
+        const scale = focal / (r - v.z);
+        if (mid - (x0 + x1) / 2 + v.x * scale <= Math.max(mid, corner.right)) {
+          roof = Math.min(roof, -v.y * scale);
+        }
+      }
+      padTop = Math.max(14, corner.bottom - (roof - y0));
     }
     return x1 - x0 <= width - padX * 2 && y1 - y0 <= height - padTop - padBottom;
   }
@@ -174,7 +201,7 @@ export function compose(view: CameraView, selected: SectorId | null, frameHeight
   if (ends.length) y1 = Math.max(...ends.map(v => -v.y * focal / (hi - v.z)));
   const center = new THREE.Vector2((left + right - x0 - x1) / 2,
     (top + bottom + padTop - padBottom - y0 - y1) / 2);
-  return { target, orbit, center, fov };
+  return { target, orbit, center, fov, towerScale };
 }
 
 export function setLens(camera: THREE.PerspectiveCamera, center: THREE.Vector2, width: number, height: number) {

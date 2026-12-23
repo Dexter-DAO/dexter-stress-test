@@ -2,7 +2,7 @@ import { SCENARIO_PRESETS, SECTOR_LABELS, SECTORS } from "../engine/edgarData";
 import type { SimulationInputParams, SimulationResult } from "../engine/types";
 import { northRail, type ScenePhoto } from "../scene/camera";
 import { CAMERA_VIEWS, cumulativeLoss, type CameraView } from "../scene/layout";
-import { lastYear, money, regimes, wordmark } from "./model";
+import { appName, lastYear, money, regimes, wordmark } from "./model";
 
 export interface ShareView {
   params: SimulationInputParams;
@@ -123,7 +123,7 @@ export async function renderShareCard(view: Card, source: ScenePhoto | null) {
   ctx.fillStyle = ink;
   ctx.font = inter(37, 540);
   ctx.letterSpacing = "-1px";
-  ctx.fillText("AI Buildout Stress Test", 308, 62);
+  ctx.fillText(appName, 308, 62);
   ctx.textAlign = "right";
   ctx.fillStyle = muted;
   ctx.font = inter(25);

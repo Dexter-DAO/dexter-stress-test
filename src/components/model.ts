@@ -2,7 +2,9 @@ import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTORS, YEARS } from "../en
 import type { RegimeId, SectorId, SimulationInputParams, ThreeRegimeComparison } from "../engine/types";
 import type { CameraView } from "../scene/layout";
 
+export const appName = "The AI Balance Sheet";
 export const wordmark = "/dexter-wordmark-white.svg";
+export const phoneView = "(max-width: 640px) and (orientation: portrait)";
 
 export const regimes = [
   { id: "baseline", result: "baseline", label: "Baseline", detail: "Today's system" },

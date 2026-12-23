@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 interface SwitchProps<T extends string> {
   className: string;
   label: string;
-  choices: readonly { id: T; label: string; detail?: string }[];
+  choices: readonly { id: T; label: string; short?: string; detail?: string }[];
   value: T;
   onChange: (value: T) => void;
 }
@@ -44,10 +44,10 @@ export default function UnderlineSwitch<T extends string>({ className, label, ch
 
   return (
     <div ref={track} className={`underline-switch ${className}`} role="group" aria-label={label}>
-      {choices.map(({ id, label, detail }, index) => (
-        <button key={id} type="button" aria-pressed={id === value} title={detail}
+      {choices.map(({ id, label, short, detail }, index) => (
+        <button key={id} type="button" aria-label={label} aria-pressed={id === value} title={detail}
           onClick={() => onChange(id)} onKeyDown={event => navigate(event, index)}>
-          <span>{label}</span>
+          <span data-short={short}>{label}</span>
         </button>
       ))}
     </div>

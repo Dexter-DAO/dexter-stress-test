@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronUp, Pause, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { SCENARIO_PRESETS, YEARS } from "../engine/edgarData";
 import type { SimulationResult, YearlyFrame } from "../engine/types";
@@ -8,6 +8,7 @@ import UnderlineSwitch from "./UnderlineSwitch";
 
 const views = (Object.keys(CAMERA_VIEWS) as CameraView[]).map(id => ({
   id, label: CAMERA_VIEWS[id], detail: `Frame ${CAMERA_VIEWS[id]}`,
+  short: { diorama: "3D", basement: "Basement", map: "Map" }[id],
 }));
 
 const markers: Record<number, string> = {
@@ -20,6 +21,7 @@ const markers: Record<number, string> = {
 interface TimelineProps {
   frame: YearlyFrame;
   result: SimulationResult;
+  regimeSwitch: ReactNode;
   view: CameraView;
   onView: (view: CameraView) => void;
   controlsOpen: boolean;
@@ -74,7 +76,7 @@ function DominoTicker({ frame, result, view }: Pick<TimelineProps, "frame" | "re
     <section ref={root} className="domino-feed" data-expanded={expanded} aria-label={`${year} domino events`}>
       <button ref={trigger} className="feed-header" aria-expanded={expanded} aria-controls="year-events"
         onClick={() => setExpanded(!expanded)}>
-        <strong>{dominoEvents.length} {dominoEvents.length === 1 ? "event" : "events"}</strong>
+        <strong>{dominoEvents.length} <span>{dominoEvents.length === 1 ? "event" : "events"}</span></strong>
         <span className="event-summary">{summary}</span>
         <ChevronUp size={16} />
       </button>
@@ -103,7 +105,7 @@ function DominoTicker({ frame, result, view }: Pick<TimelineProps, "frame" | "re
 }
 
 export default function TimelineBar({
-  frame, result, view, onView, controlsOpen, onControls, isPlaying, onPlay, onYear,
+  frame, result, regimeSwitch, view, onView, controlsOpen, onControls, isPlaying, onPlay, onYear,
 }: TimelineProps) {
   const { year } = frame;
   const finished = year === lastYear;
@@ -118,6 +120,7 @@ export default function TimelineBar({
 
   return (
     <footer className="timeline">
+      {regimeSwitch}
       <div className="view-controls">
         <button className="dock-launch" aria-expanded={controlsOpen} aria-label="Controls"
           aria-controls={controlsOpen ? "stress-controls" : undefined} onClick={onControls}>
