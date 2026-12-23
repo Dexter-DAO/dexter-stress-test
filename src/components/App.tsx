@@ -2,7 +2,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { defaultParamsFromPreset } from "../engine/edgarData";
 import { runThreeRegimeComparison } from "../engine/simulationEngine";
 import type { RegimeId, SectorId } from "../engine/types";
-import ContagionCanvas3D, { type CaptureScene } from "../scene/ContagionCanvas3D";
+import ContagionCanvas3D, { type SceneActions } from "../scene/ContagionCanvas3D";
 import type { CameraView } from "../scene/layout";
 import ControlDock from "./ControlDock";
 import FilingXRayDrawer from "./FilingXRayDrawer";
@@ -33,11 +33,11 @@ export default function App() {
   const [regime, setRegime] = useState<RegimeId>(initial.regime);
   const [year, setYear] = useState<number>(initial.year);
   const [view, setView] = useState<CameraView>(initial.view);
-  const capture = useRef<CaptureScene | null>(null);
+  const scene = useRef<SceneActions | null>(null);
   const [isPlaying, setPlaying] = useState(false);
   const [selected, setSelected] = useState<SectorId | null>(initial.sector);
   const [hovered, setHovered] = useState<SectorId | null>(null);
-  const [collapsed, setCollapsed] = useState(compact);
+  const [controlsOpen, setControlsOpen] = useState(false);
   const [narrow, setNarrow] = useState(compact);
   const [modal, setModal] = useState<ModalId | null>(null);
   const [tour, setTour] = useState<number | null>(null);
@@ -72,14 +72,17 @@ export default function App() {
     setTour(null);
     setSelected(sector);
     setHovered(null);
-    if (sector && compact()) setCollapsed(true);
+    if (sector && compact()) setControlsOpen(false);
   }, []);
 
-  const changeView = useCallback((next: CameraView) => {
+  function changeView(next: CameraView) {
+    if (view === next && !selected) scene.current?.recenter();
+    if (narrow) setControlsOpen(false);
+    setTour(null);
     setView(next);
     setSelected(null);
     setHovered(null);
-  }, []);
+  }
 
   function breakBroadcom() {
     setPlaying(false);
@@ -92,14 +95,14 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape" || modal) return;
+      if (event.key !== "Escape" || modal || event.defaultPrevented) return;
       if (touring) setTour(null);
       else if (selected) select(null);
-      else if (compact()) setCollapsed(true);
+      else setControlsOpen(false);
     }
     const viewport = window.matchMedia(compactView);
     const onResize = () => {
-      setCollapsed(viewport.matches);
+      if (viewport.matches) setControlsOpen(false);
       setNarrow(viewport.matches);
     };
     window.addEventListener("keydown", onKey);
@@ -113,6 +116,7 @@ export default function App() {
   function visit(index: number) {
     const { year, regime, mode, sector } = beats[index];
     setPlaying(false);
+    setControlsOpen(false);
     setParams({ ...defaultParamsFromPreset("T2_2028_2029_Credit_Crunch"), anthropicIpoMode: mode });
     setRegime(regime);
     setYear(year);
@@ -136,22 +140,7 @@ export default function App() {
   }
 
   return (
-    <main className="observatory" data-regime={regime} data-collapsed={collapsed || touring} data-drawer={!!drawer} data-touring={touring}>
-      <div className="scene-viewport">
-        <Network
-          frame={frame}
-          comparison={comparison}
-          result={result}
-          view={view}
-          onView={changeView}
-          captureRef={capture}
-          selectedSector={selected}
-          hoveredSector={hovered}
-          onSelectSector={select}
-          onHoverSector={setHovered}
-          isPlaying={isPlaying}
-        />
-      </div>
+    <main className="observatory" data-regime={regime}>
       <TopHeader
         regime={regime}
         onRegime={next => { setTour(null); setRegime(next); }}
@@ -176,34 +165,54 @@ export default function App() {
           />
         )}
       </div>
-      {narrow && !touring && !collapsed && (
-        <button className="sheet-scrim" tabIndex={-1} aria-label="Dismiss stress controls" onClick={() => setCollapsed(true)} />
-      )}
-      {!touring && <ControlDock
-        params={params}
-        onChange={setParams}
-        onBreakBroadcom={breakBroadcom}
-        result={result}
-        frame={frame}
-        selected={selected}
-        hovered={hovered}
-        onSelect={select}
-        onHover={setHovered}
-        collapsed={collapsed}
-        onToggle={() => {
-          if (collapsed && compact()) select(null);
-          setCollapsed(!collapsed);
-        }}
-      />}
-      <FilingXRayDrawer
-        sector={drawer}
-        frame={frame}
-        comparison={comparison}
-        result={result}
-        onClose={() => select(null)}
-      />
+      <div className="stage">
+        <div className="scene-viewport" inert={narrow && controlsOpen}>
+          <Network
+            frame={frame}
+            comparison={comparison}
+            result={result}
+            view={view}
+            sceneRef={scene}
+            selectedSector={selected}
+            hoveredSector={hovered}
+            onSelectSector={select}
+            onHoverSector={setHovered}
+            isPlaying={isPlaying}
+          />
+        </div>
+        {narrow && controlsOpen && (
+          <button className="sheet-scrim" tabIndex={-1} aria-label="Dismiss stress controls" onClick={() => setControlsOpen(false)} />
+        )}
+        {controlsOpen && <ControlDock
+          params={params}
+          onChange={setParams}
+          onBreakBroadcom={breakBroadcom}
+          result={result}
+          frame={frame}
+          selected={selected}
+          hovered={hovered}
+          onSelect={select}
+          onHover={setHovered}
+          onClose={() => setControlsOpen(false)}
+        />}
+        <FilingXRayDrawer
+          sector={drawer}
+          frame={frame}
+          comparison={comparison}
+          result={result}
+          onClose={() => select(null)}
+        />
+      </div>
       <TimelineBar
         frame={frame}
+        result={result}
+        view={view}
+        onView={changeView}
+        controlsOpen={controlsOpen}
+        onControls={() => {
+          if (narrow || touring) select(null);
+          setControlsOpen(!controlsOpen);
+        }}
         isPlaying={isPlaying}
         onYear={seek}
         onPlay={() => {
@@ -212,17 +221,13 @@ export default function App() {
           setPlaying(!isPlaying);
         }}
       />
-      <footer className="attribution">
-        <span>Track 15.3 v3.1 · Zero-Lookahead</span>
-        <span>60 Documents / 51 SEC Filings · <a href="https://dexter.cash" target="_blank" rel="noreferrer">Dexter</a></span>
-      </footer>
       {modal === "monte-carlo" && <MonteCarloModal onClose={() => setModal(null)} />}
       {modal === "share" && (
         <ShareModal
           params={params}
           year={year}
           camera={view}
-          captureRef={capture}
+          sceneRef={scene}
           result={result}
           baseline={comparison.baseline}
           onClose={() => setModal(null)}

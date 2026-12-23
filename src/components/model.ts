@@ -2,15 +2,16 @@ import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTORS, YEARS } from "../en
 import type { RegimeId, SectorId, SimulationInputParams, ThreeRegimeComparison } from "../engine/types";
 import type { CameraView } from "../scene/layout";
 
+export const wordmark = "/dexter-wordmark-white.svg";
+
 export const regimes = [
-  { id: "baseline", result: "baseline", label: "Baseline", short: "Today", detail: "Today's system" },
-  { id: "cf1_micro_only", result: "cf1", label: "Micro-Only", short: "CF1", detail: "CF1 · Fast credit without an exposure cap" },
-  { id: "cf2_full_dexter", result: "cf2", label: "Full Dexter", short: "CF2", detail: "CF2 · Conserved guarantees from 2027" },
+  { id: "baseline", result: "baseline", label: "Baseline", detail: "Today's system" },
+  { id: "cf1_micro_only", result: "cf1", label: "Micro-Only", detail: "CF1 · Fast credit without an exposure cap" },
+  { id: "cf2_full_dexter", result: "cf2", label: "Full Dexter", detail: "CF2 · Conserved guarantees from 2027" },
 ] as const satisfies ReadonlyArray<{
   id: RegimeId;
   result: keyof ThreeRegimeComparison;
   label: string;
-  short: string;
   detail: string;
 }>;
 
@@ -21,10 +22,10 @@ export const ipoModes = [
 ] as const;
 
 export const sliders = [
-  { key: "revenueMultiplier", query: "rev", label: "End-User AI Revenue Multiplier", min: 0.4, max: 2, step: 0.05, display: (n: number) => `${n.toFixed(2)}x` },
-  { key: "plannedGw2032", query: "gw", label: "Planned 2032 Capacity", min: 80, max: 188.4, step: 1, display: (n: number) => `${n} GW` },
-  { key: "gpuLife", query: "gpu", label: "GPU Economic Life", min: 4, max: 6, step: 0.5, display: (n: number) => `${n.toFixed(1)} yrs` },
-  { key: "rateShockBps", query: "rate", label: "Real Interest Rate Shock", min: -75, max: 225, step: 25, display: (n: number) => `${n > 0 ? "+" : ""}${n} bps` },
+  { key: "revenueMultiplier", query: "rev", label: "End-user AI revenue", min: 0.4, max: 2, step: 0.05, display: (n: number) => `${n.toFixed(2)}x` },
+  { key: "plannedGw2032", query: "gw", label: "Planned 2032 capacity", min: 80, max: 188.4, step: 1, display: (n: number) => `${n} GW` },
+  { key: "gpuLife", query: "gpu", label: "GPU economic life", min: 4, max: 6, step: 0.5, display: (n: number) => `${n.toFixed(1)} yrs` },
+  { key: "rateShockBps", query: "rate", label: "Real interest rate shock", min: -75, max: 225, step: 25, display: (n: number) => `${n > 0 ? "+" : ""}${n} bps` },
 ] as const;
 
 export type Slider = (typeof sliders)[number];

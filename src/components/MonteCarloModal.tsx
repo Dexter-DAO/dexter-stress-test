@@ -37,13 +37,13 @@ function Whisker({ range, max }: { range: Range; max: number }) {
 export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
   return (
     <ResearchDialog
-      title="500-Path Monte Carlo"
-      subtitle={`Fixed reference run · Seed ${mc.seed} · Scenario controls apply only to the network view.`}
+      title="500-path Monte Carlo"
+      subtitle={`Track 15.3 v3.1 · Fixed seed ${mc.seed}`}
       onClose={onClose}
     >
       <section className="mc-summary">
-        <h3>Losses fell in {lowerCount} of {mc.nPaths} paths (-{average}% average)</h3>
-        <p>Dexter Conserved saved ${mc.cf2MeanSavingsUsdB.toFixed(2)}B on average vs. Today's System. Fast Credit Only raised losses in {mc.cf1WorsensPct}% of paths.</p>
+        <h3>Full Dexter cut losses in {lowerCount} of {mc.nPaths} paths</h3>
+        <p>Losses averaged ${mc.cf2MeanSavingsUsdB.toFixed(2)}B ({average}%) below Baseline. Micro-Only raised losses in {mc.cf1WorsensPct}% of paths.</p>
       </section>
       <div className="mc-legend">
         <span>USD billions</span>
@@ -69,7 +69,7 @@ export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
                 const v = mc.regimes[r.id][key];
                 return (
                   <tr key={r.id} data-regime={r.id}>
-                    <th scope="row"><span>{r.label}</span><span>{r.short}</span></th>
+                    <th scope="row">{r.label}</th>
                     <td><Whisker range={v} max={max} /></td>
                     <td>{v.p10.toFixed(2)}</td>
                     <td>{v.p50.toFixed(2)}</td>
@@ -85,7 +85,7 @@ export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
       <table className="breach-table">
         <thead>
           <tr>
-            <th scope="col">Symmetric breach rates</th>
+            <th scope="col">Breach rates</th>
             {rates.map(r => <th scope="col" key={r.key}>{r.label}</th>)}
           </tr>
         </thead>
@@ -111,10 +111,11 @@ export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
         </tbody>
       </table>
       <details className="methodology">
-        <summary>Open Methodology</summary>
-        <p>Each architecture faces the same 500 correlated paths. The model holds signed contracts fixed through 2026 and changes credit terms starting in 2027. The bars compare amounts within each metric, starting at zero.</p>
+        <summary>Methodology and sources</summary>
+        <p>All three systems face the same 500 correlated paths. The model holds signed contracts fixed through 2026 and changes credit terms starting in 2027. The sliders affect only the interactive simulation.</p>
+        <p>Zero lookahead: the model sets one exposure cap using December 2026 balance sheets before it runs any path.</p>
         <p>A breach occurs when annual stress exceeds the firm's modeled solvency threshold. Broadcom's test covers FY27–28 and Nvidia's covers FY29–30.</p>
-        <p>60 Documents Across 51 SEC Filings · Built by Dexter (<a href="https://dexter.cash" target="_blank" rel="noreferrer">dexter.cash</a>)</p>
+        <p>60 Documents / 51 SEC Filings · <a href="https://dexter.cash/research" target="_blank" rel="noreferrer">Dexter research</a></p>
       </details>
     </ResearchDialog>
   );

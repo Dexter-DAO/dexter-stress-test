@@ -1,8 +1,7 @@
-import { CalendarDays, ChartNoAxesColumn, Compass, Landmark, Link2, ShieldCheck, Zap } from "lucide-react";
+import { CalendarDays, ChartNoAxesColumn, Compass, Share } from "lucide-react";
 import type { RegimeId } from "../engine/types";
-import { regimes, type ModalId } from "./model";
-
-const icons = { baseline: Landmark, cf1_micro_only: Zap, cf2_full_dexter: ShieldCheck };
+import { regimes, wordmark, type ModalId } from "./model";
+import UnderlineSwitch from "./UnderlineSwitch";
 
 interface HeaderProps {
   regime: RegimeId;
@@ -16,48 +15,27 @@ export default function TopHeader({ regime, onRegime, onOpen, touring, onTour }:
   return (
     <header className="command-bar">
       <div className="brand">
-        <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.7">
-          <path d="M3 4h14a14 14 0 0 1 0 28H3" />
-          <path d="M3 11h14a7 7 0 0 1 0 14H3" />
-          <path d="M3 18h14" stroke="var(--accent)" />
-        </svg>
-        <div>
-          <h1>AI Buildout Stress Test</h1>
-          <p>stress.dexter.cash · 2026–2032</p>
-        </div>
+        <a href="https://dexter.cash" aria-label="Dexter home">
+          <img src={wordmark} alt="Dexter" width={98} height={33} />
+        </a>
+        <h1>AI <span>Buildout </span>Stress Test</h1>
       </div>
-      <div className="regime-switch" role="group" aria-label="Credit architecture">
-        {regimes.map(({ id, detail, label, short }) => {
-          const Icon = icons[id];
-          return (
-            <button
-              key={id}
-              data-regime={id}
-              aria-pressed={regime === id}
-              title={detail}
-              onClick={() => onRegime(id)}
-            >
-              <Icon size={17} />
-              <span>{label}</span>
-              {id !== "baseline" && <small>{short}</small>}
-            </button>
-          );
-        })}
-      </div>
-      <div className="header-actions">
-        <button className="tour-launch" title="Guided Tour" aria-label="Guided Tour" aria-expanded={touring} onClick={onTour}>
-          <Compass size={16} /><span>Tour</span>
+      <UnderlineSwitch className="regime-switch" label="Credit architecture" choices={regimes}
+        value={regime} onChange={onRegime} />
+      <nav className="header-actions" aria-label="Research and sharing">
+        <button title="Guided tour" aria-label="Guided tour" aria-expanded={touring} onClick={onTour}>
+          <Compass size={19} /><span>Tour</span>
         </button>
-        <button title="500-Path Monte Carlo" aria-label="500-Path MC" aria-haspopup="dialog" onClick={() => onOpen("monte-carlo")}>
-          <ChartNoAxesColumn size={16} /><span>Monte Carlo</span>
+        <button title="500-path Monte Carlo" aria-label="Monte Carlo" aria-haspopup="dialog" onClick={() => onOpen("monte-carlo")}>
+          <ChartNoAxesColumn size={19} /><span>Monte Carlo</span>
         </button>
-        <button title="2027 EDGAR Watchlist" aria-label="2027 Watchlist" aria-haspopup="dialog" onClick={() => onOpen("watchlist")}>
-          <CalendarDays size={15} /><span>Watchlist</span>
+        <button title="2027 EDGAR watchlist" aria-label="Watchlist" aria-haspopup="dialog" onClick={() => onOpen("watchlist")}>
+          <CalendarDays size={18} /><span>Watchlist</span>
         </button>
-        <button className="share" title="Share Link" aria-label="Share Link" aria-haspopup="dialog" onClick={() => onOpen("share")}>
-          <Link2 size={16} /><span>Share</span>
+        <button className="share" title="Share this stress test" aria-label="Share" aria-haspopup="dialog" onClick={() => onOpen("share")}>
+          <Share size={18} /><span>Share</span>
         </button>
-      </div>
+      </nav>
     </header>
   );
 }

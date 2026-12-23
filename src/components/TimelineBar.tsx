@@ -1,8 +1,14 @@
-import { useState, type PointerEvent } from "react";
-import { Activity, ChevronDown, ChevronUp, Pause, Play, RotateCcw } from "lucide-react";
-import { YEARS } from "../engine/edgarData";
-import type { YearlyFrame } from "../engine/types";
-import { firstYear, lastYear } from "./model";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ChevronUp, Pause, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { SCENARIO_PRESETS, YEARS } from "../engine/edgarData";
+import type { SimulationResult, YearlyFrame } from "../engine/types";
+import { CAMERA_VIEWS, cumulativeLoss, type CameraView } from "../scene/layout";
+import { firstYear, lastYear, money } from "./model";
+import UnderlineSwitch from "./UnderlineSwitch";
+
+const views = (Object.keys(CAMERA_VIEWS) as CameraView[]).map(id => ({
+  id, label: CAMERA_VIEWS[id], detail: `Frame ${CAMERA_VIEWS[id]}`,
+}));
 
 const markers: Record<number, string> = {
   2026: "Locked",
@@ -13,27 +19,113 @@ const markers: Record<number, string> = {
 
 interface TimelineProps {
   frame: YearlyFrame;
+  result: SimulationResult;
+  view: CameraView;
+  onView: (view: CameraView) => void;
+  controlsOpen: boolean;
+  onControls: () => void;
   isPlaying: boolean;
   onPlay: () => void;
   onYear: (year: number) => void;
 }
 
-export default function TimelineBar({ frame, isPlaying, onPlay, onYear }: TimelineProps) {
+function headline(f: YearlyFrame) {
+  const breach = f.dominoEvents.find(event => event.includes("BREACH"));
+  if (breach) return `${breach.startsWith("BROADCOM") ? "Broadcom" : "Nvidia"} breach at hY ${f.hY.toFixed(3)}`;
+  if (f.orclRevolverFrozen) return `Oracle ICR ${f.orclIcr.toFixed(2)}x – revolver frozen`;
+  if (f.crwvDdtl45ResizeUsdB) return `CoreWeave DSCR ${f.crwvProjDscr.toFixed(2)}x – loan resized`;
+  if (f.year === firstYear) return "Signed contracts locked";
+  if (f.year === 2027 && f.activeRegime === "cf2_full_dexter") return "Dexter caps new guarantees";
+  if (f.year === 2027 && f.activeRegime === "cf1_micro_only") return "Stage 2 dilution begins";
+  return f.dominoEvents[0] ?? `SPV spread ${Math.round(f.spvSpreadBps)} bps`;
+}
+
+function DominoTicker({ frame, result, view }: Pick<TimelineProps, "frame" | "result" | "view">) {
+  const root = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { year, dominoEvents } = frame;
+  const scenario = SCENARIO_PRESETS.find(item => item.id === result.scenarioId);
+  const summary = headline(frame);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = (event: PointerEvent | FocusEvent) => {
+      const target = event.target;
+      if (target instanceof Element && !root.current?.contains(target) && !target.closest(".scrubber")) setExpanded(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setExpanded(false);
+      trigger.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [expanded]);
+
+  return (
+    <section ref={root} className="domino-feed" data-expanded={expanded} aria-label={`${year} domino events`}>
+      <button ref={trigger} className="feed-header" aria-expanded={expanded} aria-controls="year-events"
+        onClick={() => setExpanded(!expanded)}>
+        <strong>{dominoEvents.length} {dominoEvents.length === 1 ? "event" : "events"}</strong>
+        <span className="event-summary">{summary}</span>
+        <ChevronUp size={16} />
+      </button>
+      <div id="year-events" className="feed-popover scroll-area" aria-hidden={!expanded} inert={!expanded} tabIndex={0}>
+        <h2>{year} · {scenario?.shortLabel ?? "Custom"}</h2>
+        <ul aria-live="polite">
+          {!dominoEvents.length && <li>No model triggers in {year}.</li>}
+          {dominoEvents.map(event => (
+            <li key={event} className={event.includes("BREACH") ? "adverse" : event.startsWith("Dexter") ? "positive" : ""}>
+              {event.replace(" -> ", ": ")}
+            </li>
+          ))}
+        </ul>
+        <dl>
+          <div><dt>Revenue / cash floor</dt><dd>{money(frame.revUsdB)} / {money(frame.fCashRevUsdB)}</dd></div>
+          <div><dt>Economic coverage</dt><dd>{frame.econCoverage.toFixed(3)}x</dd></div>
+          <div><dt>SPV / IG spreads</dt><dd>{Math.round(frame.spvSpreadBps)} / {Math.round(frame.igSpreadBps)} bps</dd></div>
+          <div><dt>Losses through {year}</dt><dd>{money(cumulativeLoss(result.yearlyTrace, year))}</dd></div>
+        </dl>
+        <p>{view === "basement" ? "Each floor records one year of losses at the same scale across sectors." :
+          view === "map" ? "North is up. Select a district to inspect its filings." :
+          "Channels carry payments. The arcs above the table show guarantees."}</p>
+      </div>
+    </section>
+  );
+}
+
+export default function TimelineBar({
+  frame, result, view, onView, controlsOpen, onControls, isPlaying, onPlay, onYear,
+}: TimelineProps) {
+  const { year } = frame;
   const finished = year === lastYear;
   const progress = (year - firstYear) / (lastYear - firstYear) * 100;
   const action = isPlaying ? "Pause" : finished ? "Replay" : "Play";
 
-  function scrub(event: PointerEvent<HTMLDivElement>) {
+  function scrub(event: ReactPointerEvent<HTMLDivElement>) {
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const index = Math.floor((event.clientX - left) * YEARS.length / width);
     onYear(YEARS[Math.max(0, Math.min(YEARS.length - 1, index))]);
   }
 
   return (
-    <div className="timeline">
-      <section className="scrubber panel" aria-label="Simulation timeline">
+    <footer className="timeline">
+      <div className="view-controls">
+        <button className="dock-launch" aria-expanded={controlsOpen} aria-label="Controls"
+          aria-controls={controlsOpen ? "stress-controls" : undefined} onClick={onControls}>
+          <SlidersHorizontal size={17} /><span>Controls</span>
+        </button>
+        <UnderlineSwitch className="view-switch" label="Camera view" choices={views} value={view} onChange={onView} />
+      </div>
+      <section className="scrubber" aria-label="Simulation timeline">
         <button className="play" aria-label={action} title={action} onClick={onPlay}>
           {isPlaying ? <Pause size={16} fill="currentColor" /> :
             finished ? <RotateCcw size={17} /> : <Play size={16} fill="currentColor" />}
@@ -56,46 +148,18 @@ export default function TimelineBar({ frame, isPlaying, onPlay, onYear }: Timeli
             <button
               key={y}
               onClick={() => onYear(y)}
+              aria-label={markers[y] ? `${y} ${markers[y]}` : String(y)}
+              title={markers[y] ? `${y} · ${markers[y]}` : String(y)}
               aria-current={y === year ? "step" : undefined}
               className={y <= year ? "elapsed" : ""}
             >
               <b>{y}</b>
               <i aria-hidden="true" />
-              <small>{markers[y]}</small>
             </button>
           ))}
         </div>
       </section>
-      <section className="domino-feed panel" data-expanded={expanded} aria-label={`${year} Domino Feed`}>
-        <button
-          className="feed-header"
-          aria-expanded={expanded}
-          aria-controls="year-events"
-          onClick={() => setExpanded(!expanded)}
-        >
-          <Activity size={15} />
-          <strong>Domino Feed</strong>
-          <span className="event-count">{dominoEvents.length}</span>
-          <span className="cash-floor" title="End-user revenue vs. cash floor and SPV credit spread">
-            <b>${Math.round(frame.revUsdB)}B</b> Rev / <b>${Math.round(frame.fCashRevUsdB)}B</b> Cash Floor
-            {" · "}Spread <b>{Math.round(frame.spvSpreadBps)} bps</b>
-          </span>
-          {expanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-        </button>
-        <ul
-          id="year-events"
-          className="scroll-area"
-          aria-live="polite"
-          key={`${year}-${frame.activeRegime}`}
-        >
-          {dominoEvents.length === 0 && <li>No model triggers in {year}.</li>}
-          {dominoEvents.map(event => (
-            <li key={event} className={event.includes("BREACH") ? "adverse" : event.startsWith("Dexter") ? "positive" : ""}>
-              {event}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+      <DominoTicker frame={frame} result={result} view={view} />
+    </footer>
   );
 }

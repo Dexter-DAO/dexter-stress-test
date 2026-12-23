@@ -6,7 +6,7 @@ import { money } from "../components/model";
 import type { ContagionCanvas3DProps } from "./ContagionCanvas3D";
 import { ArcFlows } from "./arcFlows";
 import { BrandAtlas } from "./brandAtlas";
-import { compose, focalLength, labelAnchor, labelBelow, northRail, phonePin, phoneSurvey, setLens, type Pose, type ScenePhoto } from "./camera";
+import { compose, focalLength, labelAnchor, labelBelow, northRail, phoneSurvey, setLens, surveyPin, type Pose, type ScenePhoto } from "./camera";
 import { Finishes } from "./fabrication";
 import { cumulativeLoss, LAYOUT, TABLE } from "./layout";
 import { billionsPerUnit, LossBasement } from "./lossBasement";
@@ -53,10 +53,7 @@ export class ContagionEngine3D {
   private readonly basement = new LossBasement();
   private readonly tags: Tag[];
   private readonly tooltip: HTMLDivElement;
-  private readonly shell: HTMLElement;
-  private readonly tools: HTMLElement;
   private readonly resizeObserver = new ResizeObserver(() => this.measure());
-  private readonly layoutObserver = new MutationObserver(() => this.observeLayout());
   private readonly listeners = new AbortController();
   private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   private readonly portrait = window.matchMedia("(max-width: 640px) and (orientation: portrait)");
@@ -93,9 +90,7 @@ export class ContagionEngine3D {
     private readonly host: HTMLDivElement, private readonly canvas: HTMLCanvasElement,
     context: WebGL2RenderingContext, private props: ContagionCanvas3DProps,
   ) {
-    this.shell = host.closest<HTMLElement>(".observatory") ?? host;
     this.tooltip = host.querySelector<HTMLDivElement>("[data-flow-tooltip]")!;
-    this.tools = host.querySelector<HTMLElement>(".camera-tools")!;
     this.renderer = new THREE.WebGLRenderer({ canvas, context, preserveDrawingBuffer: true });
     this.print = new PrintPass(this.renderer);
     this.probe = softboxes(this.renderer);
@@ -140,11 +135,10 @@ export class ContagionEngine3D {
     window.addEventListener("resize", this.measure, { signal });
     window.visualViewport?.addEventListener("resize", this.measure, { signal });
     document.addEventListener("visibilitychange", this.visibility, { signal });
-    this.layoutObserver.observe(this.shell, {
-      attributes: true, attributeFilter: ["data-collapsed","data-drawer","data-touring"], childList: true,
-    });
+    this.resizeObserver.observe(host);
+    for (const tag of this.tags) this.resizeObserver.observe(tag.element);
     this.applyFrame();
-    this.observeLayout();
+    this.measure();
     this.updateCamera(1);
     this.tick(0, 1);
     this.flying = this.transition = 0;
@@ -182,17 +176,8 @@ export class ContagionEngine3D {
     if (this.pose && this.props.view === "basement") this.fit();
   }
 
-  private observeLayout() {
-    this.resizeObserver.disconnect();
-    for (const panel of [this.host, this.tools, ...this.shell.querySelectorAll(".telemetry,.xray")]) {
-      this.resizeObserver.observe(panel);
-    }
-    for (const tag of this.tags) this.resizeObserver.observe(tag.element);
-    this.measure();
-  }
-
-  // Read DOM geometry only on a resize or panel change. The canvas occupies
-  // just the model aperture; the dashboard never costs fill rate behind it.
+  // The grid assigns exactly the space left by the bars, tour and filing sheet
+  // to the canvas. Use that aperture for the lens, raycasts and label rails.
   private measure = () => {
     const rect = this.host.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
@@ -205,20 +190,10 @@ export class ContagionEngine3D {
       this.ratio = ratio;
       this.print.resize(w, h, ratio);
     }
-    const telemetry = this.shell.querySelector(".telemetry")?.getBoundingClientRect();
-    const drawer = this.shell.querySelector<HTMLElement>(".xray");
-    const tour = Math.max(0, Math.ceil((telemetry?.bottom ?? 0) - rect.top + 6));
-    this.host.style.setProperty("--tour-space", `${tour}px`);
-    // offsetTop excludes the sheet's entrance transform, so the camera lands
-    // in its final aperture even if no further layout event fires.
-    const sheet = drawer && (this.portrait.matches || (window.innerWidth <= 515 && window.innerHeight > 540));
-    const bottom = sheet ? Math.max(90, Math.min(h, drawer.offsetTop + this.shell.getBoundingClientRect().top - rect.top)) : h;
-    this.host.dataset.compact = String(w < 725 || bottom - tour < 390);
-    this.host.dataset.tiny = String(w < 475 || bottom - tour < 255);
-    const top = Math.max(0, this.tools.getBoundingClientRect().bottom - rect.top + 3);
-    this.bounds.top = Math.min(top, Math.max(0, bottom - 70));
-    this.bounds.bottom = Math.max(bottom, this.bounds.top + 70);
-    this.bounds.right = Math.max(w, 70);
+    this.host.dataset.compact = String(w < 725 || h < 390);
+    this.host.dataset.tiny = String(w < 475 || h < 340);
+    this.bounds.bottom = h;
+    this.bounds.right = w;
     for (const tag of this.tags) {
       tag.width = tag.element.offsetWidth;
       tag.height = tag.element.offsetHeight;
@@ -278,15 +253,19 @@ export class ContagionEngine3D {
     return labelAnchor(this.scratch, id, this.props.view, this.basement.depth.get(id) ?? TABLE.thickness);
   }
 
-  private projectPhoneTags() {
+  private projectPerimeter() {
     const { view, selectedSector } = this.props;
+    const portrait = this.portrait.matches;
     const { top, bottom } = this.bounds;
-    let roof = Infinity, foot = -Infinity;
+    let roof = Infinity, foot = -Infinity, west = Infinity, east = -Infinity;
     const include = (x: number, y: number, z: number) => {
       const p = this.scratch.set(x,y,z).project(this.camera);
       const sy = (1 - p.y) * this.height / 2;
+      const sx = (1 + p.x) * this.width / 2;
       roof = Math.min(roof, sy);
       foot = Math.max(foot, sy);
+      west = Math.min(west, sx);
+      east = Math.max(east, sx);
     };
     for (const point of this.survey.outline) include(...point);
     const north: Tag[] = [], south: Tag[] = [];
@@ -294,10 +273,10 @@ export class ContagionEngine3D {
       const { id } = tag, [x,z] = LAYOUT[id].core;
       const depth = this.basement.depth.get(id) ?? TABLE.thickness;
       for (const dx of [-.77,.77]) for (const dz of [-.59,.59]) include(x + dx, -depth, z + dz);
-      const p = phonePin(this.scratch, id, view, depth).project(this.camera);
+      const p = surveyPin(this.scratch, id, view, depth, portrait).project(this.camera);
       tag.x = (1 + p.x) * this.width / 2;
       tag.y = (1 - p.y) * this.height / 2;
-      (northRail(id, view) ? north : south).push(tag);
+      (northRail(id, view, portrait) ? north : south).push(tag);
     }
 
     // The section changes height while scrubbing. Center its running total in
@@ -305,8 +284,8 @@ export class ContagionEngine3D {
     // into the camera's aperture.
     if (view === "basement") {
       const room = Math.max(0, Math.floor(roof - top));
-      this.tools.style.setProperty("--roof-clearance", `${room}px`);
-      this.tools.dataset.caption = selectedSector || room < 24 ? "hidden" : room < 90 ? "line" : "full";
+      this.host.style.setProperty("--roof-clearance", `${room}px`);
+      this.host.dataset.caption = selectedSector || room < 24 ? "hidden" : room < 90 ? "line" : "full";
     }
 
     const place = (row: Tag[], above: boolean) => {
@@ -316,9 +295,14 @@ export class ContagionEngine3D {
       const space = (above ? roof - top : bottom - foot) - h;
       const gap = Math.min(view === "basement" ? 96 : 56, Math.max(6, space * .62));
       const y = Math.round(above ? roof - gap - h : foot + gap);
+      // Line up the readings with the model rather than the screen edges on
+      // wide displays. The plan's fourth southern pin follows the side street.
+      const extent = (east - west) * (view === "map" && !above ? 1.2 : view === "basement" ? .86 : 1);
+      const minimum = row.length * (Math.max(...row.map(tag => tag.width)) + 12);
+      const span = portrait ? this.width : Math.min(this.width, Math.max(extent, minimum));
       row.forEach((tag, i) => {
         const { leader, element } = tag;
-        const x = (i + .5) * this.width / row.length;
+        const x = (this.width - span) / 2 + (i + .5) * span / row.length;
         // Once a pinch consumes a rail, relinquish it rather than covering
         // the model. The focused building is already named in the sheet.
         tag.visible = !selectedSector && space >= 6 && tag.x >= 0 && tag.x <= this.width;
@@ -338,15 +322,14 @@ export class ContagionEngine3D {
   }
 
   private projectTags() {
-    if (this.portrait.matches) return this.projectPhoneTags();
+    if (this.portrait.matches || !this.manual) return this.projectPerimeter();
     const { left, right, top, bottom } = this.bounds;
-    const { selectedSector, view } = this.props;
+    const { view } = this.props;
     for (const tag of this.tags) {
       const v = this.anchor(tag.id).project(this.camera);
       const sx = (v.x + 1) * this.width / 2, sy = (1 - v.y) * this.height / 2;
       const below = labelBelow(tag.id, view), gap = view === "map" ? 1 : 7;
-      tag.visible = Math.abs(v.z) <= 1 && sx >= left && sx <= right && sy > top - 32 && sy < bottom + 32 &&
-        (!selectedSector || selectedSector === tag.id || this.manual);
+      tag.visible = Math.abs(v.z) <= 1 && sx >= left && sx <= right && sy > top - 32 && sy < bottom + 32;
       tag.x = clamp(sx - tag.width / 2, left + 1, right - tag.width - 1);
       const dy = view === "map" && tag.id === "chipmakers_oems" ? 3 - tag.height / 2 : below ? gap : -gap - tag.height;
       tag.y = clamp(sy + dy, top, bottom - tag.height);
@@ -354,23 +337,6 @@ export class ContagionEngine3D {
     }
     const placed: Tag[] = [];
     const order = this.tags.filter(t => t.visible).sort((a,b) => a.y - b.y);
-    // A phone has room for a single indexed row. Route leaders to that row
-    // rather than stacking text across the neighbouring towers.
-    if (view === "basement" && !selectedSector && !this.manual && this.width < 725 && order.length === SECTORS.length) {
-      const y = Math.min(bottom - 38, Math.max(...order.map(tag => tag.y)) + 21);
-      order.sort((a,b) => a.x + a.width / 2 - b.x - b.width / 2);
-      order.forEach((tag, index) => {
-        const x = (index + .5) * this.width / order.length;
-        const { leader } = tag;
-        leader.setAttribute("x1", String(tag.x + tag.width / 2));
-        leader.setAttribute("y1", String(tag.y - 4));
-        leader.setAttribute("x2", String(x));
-        leader.setAttribute("y2", String(y - 3));
-        leader.style.visibility = "visible";
-        tag.x = x - tag.width / 2;
-        tag.y = y;
-      });
-    }
     for (const tag of order) {
       for (const other of placed) {
         if (tag.x < other.x + other.width + 3 && tag.x + tag.width + 3 > other.x &&
@@ -582,15 +548,16 @@ export class ContagionEngine3D {
       this.print.render(this.scene, camera);
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(this.canvas, 0, 0, width, height);
+      // Free orbits and sector close-ups do not reserve perimeter space.
+      if (this.manual || selectedSector) return { canvas, labels, focus: selectedSector };
       for (const { element, id } of this.tags) {
-        if (selectedSector && id !== selectedSector) continue;
-        const p = this.anchor(id).project(camera);
+        const depth = this.basement.depth.get(id) ?? TABLE.thickness;
+        const p = surveyPin(this.scratch, id, view, depth, false).project(camera);
         if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > 1) continue;
-        labels.push({ id, x: (1 + p.x) * width / 2,
-          y: (1 - p.y) * height / 2 + (labelBelow(id, view) ? 26 : -19),
+        labels.push({ id, x: (1 + p.x) * width / 2, y: (1 - p.y) * height / 2,
           reading: element.querySelector("span")!.textContent!, color: element.style.getPropertyValue("--reading") });
       }
-      return { canvas, labels };
+      return { canvas, labels, focus: null };
     } finally {
       this.print.resize(this.width, this.height, this.ratio);
       this.print.render(this.scene, this.camera);
@@ -602,7 +569,6 @@ export class ContagionEngine3D {
     cancelAnimationFrame(this.raf);
     this.listeners.abort();
     this.resizeObserver.disconnect();
-    this.layoutObserver.disconnect();
     this.controls.removeEventListener("start", this.beginOrbit);
     this.controls.removeEventListener("change", this.invalidate);
     this.controls.dispose();

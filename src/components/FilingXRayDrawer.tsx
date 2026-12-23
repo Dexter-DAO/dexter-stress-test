@@ -1,4 +1,4 @@
-import { FileText, X } from "lucide-react";
+import { X } from "lucide-react";
 import { FILING_XRAY_BY_SECTOR } from "../engine/edgarData";
 import type { SectorId, SimulationResult, ThreeRegimeComparison, YearlyFrame } from "../engine/types";
 import { lastYear, money, regimes, stressColor } from "./model";
@@ -22,11 +22,11 @@ function ChipBridge({ frame, result }: Pick<DrawerProps, "frame" | "result">) {
         <span>2 yrs closed<b>0.719</b></span>
         <span>Open $30B<b>0.919</b></span>
       </div>
-      <h3 className="window-heading">{frame.year} forward 2-yr window h*</h3>
+      <h3 className="window-heading">Solvency thresholds in {frame.year}</h3>
       <p>
-        The bar shows {frame.year} stress (hY). The tick marks h* for {frame.year}
-        {frame.year === lastYear ? " alone, the final model year" : ` and ${frame.year + 1}`}.
-        {" "}Only the issuer in its test window is highlighted. The top ribbon uses each window’s lower threshold.
+        Each bar shows stress (hY). The tick marks the threshold (h*) for {frame.year}
+        {frame.year === lastYear ? ", the final model year" : ` and ${frame.year + 1}`}.
+        {" "}Color marks the issuer under test. The ledger shows the lower threshold in each test window.
       </p>
       {([
         ["AVGO", avgoHStar, "FY27-28", result.avgoFy28HStar, frame.year === 2027 || frame.year === 2028],
@@ -42,7 +42,7 @@ function ChipBridge({ frame, result }: Pick<DrawerProps, "frame" | "result">) {
             <i className={!active ? "" : hY > h ? "adverse" : "positive"} style={{ width: `${hY / scale * 100}%` }} />
             <b style={{ left: `${h / scale * 100}%` }} />
           </div>
-          <p className="window-min">Ribbon · {window} min h* <b>{minimum.toFixed(3)}</b></p>
+          <p className="window-min">{window} minimum h* <b>{minimum.toFixed(3)}</b></p>
         </div>
       ))}
     </section>
@@ -59,14 +59,14 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
     { label: "Injections", field: "sectorInjectionsUsdB" },
   ] as const;
   return (
-    <aside className="xray panel" aria-label="SEC filing X-ray">
+    <aside className="xray" aria-label="SEC filing X-ray">
       <div className="xray-heading">
         <div>
           <h2>{data.title}</h2>
           <p>{data.keyEntities.join(" · ")}</p>
         </div>
         <button className="icon-btn" aria-label="Close filing X-ray" title="Close (Esc)" onClick={onClose}>
-          <X size={18} />
+          <X size={20} />
         </button>
       </div>
       <div className="xray-body scroll-area" key={sector}>
@@ -82,7 +82,7 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
           <thead>
             <tr>
               <th scope="col">USD</th>
-              {regimes.map(r => <th key={r.id} scope="col" data-regime={r.id}>{r.short}</th>)}
+              {regimes.map(r => <th key={r.id} scope="col" data-regime={r.id}>{r.label}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -104,7 +104,7 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
           <h3>Filing &amp; statutory references</h3>
           {data.filings.map(filing => (
             <article className="filing" key={filing.issuer}>
-              <h4><FileText size={14} />{filing.issuer}</h4>
+              <h4>{filing.issuer}</h4>
               <p>{filing.filing}</p>
               <p>{filing.fact}</p>
               <small>{filing.triggerDate}</small>

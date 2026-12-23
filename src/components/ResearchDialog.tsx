@@ -13,12 +13,13 @@ export default function ResearchDialog({ title, subtitle, onClose, children }: P
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    dialog.querySelector("h2")?.focus({ preventScroll: true });
     return () => dialog.close();
   }, []);
   return (
     <dialog
       ref={ref}
-      className="research-dialog panel"
+      className="research-dialog"
       aria-labelledby="dialog-title"
       onCancel={onClose}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
@@ -26,7 +27,7 @@ export default function ResearchDialog({ title, subtitle, onClose, children }: P
       <div className="dialog-content">
         <div className="dialog-header">
           <div>
-            <h2 id="dialog-title">{title}</h2>
+            <h2 id="dialog-title" tabIndex={-1}>{title}</h2>
             <p>{subtitle}</p>
           </div>
           <button className="icon-btn" aria-label="Close dialog" title="Close (Esc)" onClick={onClose}>

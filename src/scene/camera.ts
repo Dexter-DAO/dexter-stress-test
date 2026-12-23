@@ -14,6 +14,7 @@ export interface Pose {
 }
 export interface ScenePhoto {
   canvas: HTMLCanvasElement;
+  focus: SectorId | null;
   labels: { id: SectorId; x: number; y: number; reading: string; color: string }[];
 }
 
@@ -45,9 +46,8 @@ export function phoneSurvey(buildings: THREE.Box3[]) {
   return { landmarks, outline };
 }
 
-// The diagonal view exposes a different set of perimeter streets from the
-// north-up plan. Terminate the leaders at those streets and roof ridges.
-const dioramaPins: Record<SectorId, Point> = {
+// Rotating the table for portrait exposes different roof ridges and streets.
+const portraitPins: Record<SectorId, Point> = {
   frontier_labs: [0, 1.7, -5.08],
   chipmakers_oems: [1.28, 1.39, -1.36],
   neoclouds_developers: [8.08, .61, -4.48],
@@ -57,17 +57,28 @@ const dioramaPins: Record<SectorId, Point> = {
   insurers_private_credit_spvs: [-.16, .14, 5.18],
 };
 
-export function phonePin(out: THREE.Vector3, id: SectorId, view: CameraView, depth: number) {
+const landscapePins: Record<SectorId, Point> = {
+  oracle_and_hyperscalers: [-8.33, 2.78, -4.35],
+  frontier_labs: [-1.55, 1.94, -4.83],
+  chipmakers_oems: [2.77, 1.39, -1.81],
+  neoclouds_developers: [7.34, .68, -5.08],
+  ratepayers_public: [-6.18, 0, 5.7],
+  insurers_private_credit_spvs: [0, 0, 5.7],
+  banks_bhc: [6.18, 0, 5.7],
+};
+
+export function surveyPin(out: THREE.Vector3, id: SectorId, view: CameraView, depth: number, portrait: boolean) {
   if (view === "basement") return labelAnchor(out, id, view, depth);
-  if (view === "diorama") return out.set(...dioramaPins[id]);
+  if (view === "diorama") return out.set(...(portrait ? portraitPins : landscapePins)[id]);
   if (id === "chipmakers_oems") return out.set(2.97, .045, 1.53);
   const { x, z } = LAYOUT[id];
   return out.set(x, .04, z > 1 ? 5.58 : -5.58);
 }
 
-export function northRail(id: SectorId, view: CameraView) {
+export function northRail(id: SectorId, view: CameraView, portrait: boolean) {
   if (view === "basement") return false;
   if (view === "map") return LAYOUT[id].z < -1;
+  if (!portrait) return LAYOUT[id].z < 1;
   return id === "frontier_labs" || id === "chipmakers_oems" || id === "neoclouds_developers" || id === "banks_bhc";
 }
 
@@ -84,10 +95,10 @@ export function compose(view: CameraView, selected: SectorId | null, frameHeight
   const focal = focalLength(frameHeight, fov);
   const theta = map ? 0 : section ? .43 : selected ? .13 : phone ? -1.035 : narrow && ratio < 1.16 ? -.44 : -.12;
   // Turn the long side up the phone and adjust the pitch as Safari changes
-  // height. The compact plan and section can bleed the empty graphite rim.
+  // height. Only the compact section can bleed the empty graphite rim.
   const pitch = selected ? studyPitch[selected] ?? .78 :
     phone ? Math.asin(THREE.MathUtils.clamp((height - 130) / (1.08 * width), .46, .84)) :
-      THREE.MathUtils.clamp(1.24 - ratio * .185, .72, .96);
+      THREE.MathUtils.clamp(1.24 - ratio * .2, .72, .96);
   const phi = map ? .04 : section ? Math.PI / 2 + .019 :
     Math.PI / 2 - pitch;
   const target = new THREE.Vector3(0, section ? -.11 : .55, 0);
@@ -101,8 +112,7 @@ export function compose(view: CameraView, selected: SectorId | null, frameHeight
     corners(x,z,w,d,0);
     corners(x,z,w * .86,d * .70,roof);
   } else if (phone) {
-    points.push(...(section || map ? phone.landmarks : phone.outline));
-    if (map) corners(0, 0, 18.1, TABLE.depth, 0);
+    points.push(...(section ? phone.landmarks : phone.outline));
   } else {
     corners(0, 0, TABLE.width, TABLE.depth, -TABLE.thickness);
     corners(0, 0, TABLE.width, TABLE.depth, 0);
@@ -130,12 +140,12 @@ export function compose(view: CameraView, selected: SectorId | null, frameHeight
     if (section) ends.push(relative([x,-current,z]));
   }
   const local = points.map(relative);
-  const padX = phone ? (map ? 2 : 6) : Math.min(width * .045, selected ? 38 : 19);
-  const rail = Math.min(height < 375 ? 54 : 58, height * .32);
+  const padX = phone ? 6 : Math.min(width * .045, selected ? 38 : 19);
+  // Reserve a clear line of type on each exposed edge of the drawing.
+  const rail = Math.min(height * .27, phone ? 60 : THREE.MathUtils.clamp(height * .1, map ? 55 : 46, map ? 68 : 62));
   const caption = THREE.MathUtils.clamp(height * .35 - 65, 24, 74);
-  const padTop = phone ? (section ? caption : rail) : Math.min(height * .13, section ? 11 : selected || map ? 42 : 34);
-  const padBottom = phone ? (section ? rail + 12 : rail) :
-    Math.min(height * .18, section ? 55 : selected ? 19 : map ? 42 : 38);
+  const padTop = selected ? Math.min(height * .13, 42) : section ? (phone ? caption : 14) : rail;
+  const padBottom = selected ? Math.min(height * .18, 24) : section ? rail + 10 : rail;
   let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   function fits(r: number) {
     x0 = y0 = Infinity;

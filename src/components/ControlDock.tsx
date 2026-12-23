@@ -1,4 +1,5 @@
-import { ArrowUpRight, Check, PanelLeftClose, RotateCcw, SlidersHorizontal, Unplug, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ArrowUpRight, Check, RotateCcw, X } from "lucide-react";
 import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTOR_LABELS, SECTORS } from "../engine/edgarData";
 import type { SectorId, SimulationInputParams, SimulationResult, YearlyFrame } from "../engine/types";
 import { ipoModes, sliders, sliderValue, stressColor, type Slider } from "./model";
@@ -13,20 +14,13 @@ interface DockProps {
   hovered: SectorId | null;
   onSelect: (sector: SectorId | null) => void;
   onHover: (sector: SectorId | null) => void;
-  collapsed: boolean;
-  onToggle: () => void;
+  onClose: () => void;
 }
 
 const shocks = [
-  { key: "bondMarketsClosed2829", label: "2028-29 Bond Market Freeze" },
-  { key: "exportShock", label: "2027-28 Export Control Shock" },
+  { key: "bondMarketsClosed2829", label: "2028–29 bond market freeze" },
+  { key: "exportShock", label: "2027–28 export control shock" },
 ] as const;
-
-const shortNames: Partial<Record<SectorId, string>> = {
-  chipmakers_oems: "Chips",
-  insurers_private_credit_spvs: "Insurers",
-  ratepayers_public: "Grid",
-};
 
 interface SliderProps {
   slider: Slider;
@@ -51,7 +45,7 @@ function StressSlider({ slider, value, initial, onChange }: SliderProps) {
           disabled={initial === value}
           onClick={() => onChange(initial)}
         >
-          <RotateCcw size={12} />
+          <RotateCcw size={15} />
         </button>
       </div>
       <input
@@ -62,7 +56,7 @@ function StressSlider({ slider, value, initial, onChange }: SliderProps) {
         step={isCapacity ? "any" : step}
         aria-valuetext={display(value)}
         value={value}
-        style={{ backgroundImage: `linear-gradient(to right, var(--accent) ${fill}%, var(--track) ${fill}%)` }}
+        style={{ backgroundImage: `linear-gradient(to right, var(--ember) ${fill}%, var(--track) ${fill}%)` }}
         onChange={e => {
           const next = sliderValue(slider, e.currentTarget.valueAsNumber);
           if (next !== value) onChange(next);
@@ -79,33 +73,34 @@ function StressSlider({ slider, value, initial, onChange }: SliderProps) {
 }
 
 export default function ControlDock({
-  params, onChange, onBreakBroadcom, result, frame, selected, hovered, onSelect, onHover, collapsed, onToggle,
+  params, onChange, onBreakBroadcom, result, frame, selected, hovered, onSelect, onHover, onClose,
 }: DockProps) {
   const defaults = defaultParamsFromPreset(params.scenarioId === "custom" ? undefined : params.scenarioId);
   const update = (patch: Partial<SimulationInputParams>) => onChange({ ...params, ...patch });
-  if (collapsed) {
-    return (
-      <button className="dock-launch panel" aria-label="Stress controls" aria-expanded={false} onClick={onToggle}>
-        <SlidersHorizontal size={16} /> <span>Stress controls</span>
-      </button>
-    );
-  }
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The launcher follows the panel in tab order.
+    const launcher = document.activeElement;
+    if (!(launcher instanceof HTMLElement) || !launcher.matches(":focus-visible")) return;
+    close.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body) launcher.focus({ preventScroll: true });
+    };
+  }, []);
+
   return (
-    <aside className="control-dock panel" aria-label="Stress controls">
+    <aside className="control-dock" id="stress-controls" aria-label="Stress controls">
       <div className="dock-header">
-        <SlidersHorizontal size={16} />
         <h2>Stress controls</h2>
         <button className="reset-all" onClick={() => onChange(defaults)} title="Reset the current preset">Reset</button>
-        <button className="icon-btn" aria-label="Collapse stress controls" aria-expanded onClick={onToggle}>
-          <PanelLeftClose size={17} />
-          <X className="sheet-close" size={19} />
+        <button ref={close} className="icon-btn" aria-label="Close stress controls" title="Close (Esc)" onClick={onClose}>
+          <X size={20} />
         </button>
       </div>
       <div className="dock-body scroll-area">
         <div className="presets" role="group" aria-label="Scenario presets and model probabilities">
           {SCENARIO_PRESETS.map(p => {
             const active = params.scenarioId === p.id;
-            const name = p.shortLabel.slice(3).replace("Export/Rate Shock", "Export/Rate");
             return (
               <button
                 key={p.id}
@@ -114,7 +109,7 @@ export default function ControlDock({
                 onClick={() => onChange(defaultParamsFromPreset(p.id))}
               >
                 <span className="preset-code">{p.shortLabel.slice(0, 2)}</span>
-                {name}
+                {p.shortLabel.slice(3)}
                 {active && <Check size={14} />}
                 <span className="probability">{p.probPct}%</span>
               </button>
@@ -124,12 +119,12 @@ export default function ControlDock({
         <div className="challenge">
           <button onClick={onBreakBroadcom} aria-label="Break Broadcom" aria-describedby="challenge-result"
             title="Load T2 Credit Crunch, Micro-Only, 2028, 1.00x revenue">
-            <Unplug size={15} />Break Broadcom<ArrowUpRight size={15} />
+            Break Broadcom<ArrowUpRight size={16} />
           </button>
-          <p id="challenge-result">0.95x survives · 1.00x breaches · 1.05x survives</p>
+          <p id="challenge-result">At 1.00x revenue Broadcom breaches. It stays solvent at 0.95x and 1.05x.</p>
         </div>
         <section className="ipo-group" aria-label="Anthropic IPO burn switch">
-          <h3>Anthropic Nov 2026 IPO burn</h3>
+          <h3>Anthropic IPO burn · Nov 2026</h3>
           <div className="ipo-options">
             {ipoModes.map(mode => (
               <button
@@ -172,12 +167,11 @@ export default function ControlDock({
           ))}
         </div>
         <div className="sector-jump" role="group" aria-label="Sector X-ray">
-          <h3>Sector X-ray</h3>
+          <h3>Sector stress in {frame.year}</h3>
           <div>
             {SECTORS.map(id => (
               <button
                 key={id}
-                aria-label={SECTOR_LABELS[id].short}
                 aria-pressed={selected === id}
                 data-hovered={hovered === id}
                 title={`${SECTOR_LABELS[id].name} · ${Math.round(frame.sectorStress[id] * 100)}% stress`}
@@ -185,8 +179,8 @@ export default function ControlDock({
                 onPointerLeave={() => onHover(null)}
                 onClick={() => onSelect(selected === id ? null : id)}
               >
-                <i style={{ backgroundColor: stressColor(frame.sectorStress[id]) }} />
-                {shortNames[id] ?? SECTOR_LABELS[id].short}
+                {SECTOR_LABELS[id].name}
+                <span style={{ color: stressColor(frame.sectorStress[id]) }}>{Math.round(frame.sectorStress[id] * 100)}%</span>
               </button>
             ))}
           </div>

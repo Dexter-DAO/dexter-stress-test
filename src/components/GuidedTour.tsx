@@ -19,14 +19,14 @@ const average = (100 * mc.cf2MeanSavingsUsdB / mc.regimes.baseline.lossesUsdB.me
 
 export const beats: Beat[] = [
   {
-    title: "2026: Historical Commitments Locked",
+    title: "2026: Signed contracts stay fixed",
     year: 2026, regime: "baseline", mode: "pre_ipo", sector: null,
-    caption: () => "All three systems start with the same 2025-2026 builds and signed 2026-2027 commitments from 60 documents across 51 SEC filings. Only new financing changes from 2027 onward.",
+    caption: () => "All three systems start with the same 2025–26 builds and signed 2026–27 commitments. Only new financing changes from 2027 onward.",
   },
   {
-    title: "2028 Crunch + Anthropic Burn Switch",
+    title: "2028: Anthropic spends down its cash",
     year: 2028, regime: "baseline", mode: "post_ipo_scaled", sector: "chipmakers_oems",
-    caption: r => `Bond markets close in 2028-29. The ${r.peakNaicC1Mult.toFixed(2)}x NAIC capital charge drains $${Math.round(r.peakInsurerDrainUsdB)}B from insurers. Anthropic scales compute spending 1.6x after its IPO, pushing Broadcom into an FY28 breach at h* = ${r.avgoFy28HStar.toFixed(3)}.`,
+    caption: r => `Bond markets close in 2028–29. The ${r.peakNaicC1Mult.toFixed(2)}x NAIC capital charge drains $${Math.round(r.peakInsurerDrainUsdB)}B from insurers. Anthropic increases compute spending 1.6x after its IPO, pushing Broadcom into an FY28 breach at h* = ${r.avgoFy28HStar.toFixed(3)}.`,
   },
   {
     title: "2028: Competing claims on the same guarantee",
@@ -41,7 +41,7 @@ export const beats: Beat[] = [
   {
     title: "2032: Full Dexter caps the guarantees",
     year: 2032, regime: "cf2_full_dexter", mode: "pre_ipo", sector: null, view: "basement",
-    caption: (r, base) => `From 2027 Dexter caps claims on each guarantor and puts idle reserves into T-bills. T2 losses fall ${savings(r.totalLossesUsdB, base.totalLossesUsdB)} (${money(r.totalLossesUsdB - base.totalLossesUsdB)} vs baseline). Peak insurer drain falls ${savings(r.peakInsurerDrainUsdB, base.peakInsurerDrainUsdB)}. Losses fell in all ${mc.nPaths} reference paths, ${average}% on average.`,
+    caption: (r, base) => `Dexter caps claims on each guarantor from 2027 and invests idle reserves in T-bills. T2 losses fall ${savings(r.totalLossesUsdB, base.totalLossesUsdB)} (${money(base.totalLossesUsdB - r.totalLossesUsdB)}) and peak insurer drain falls ${savings(r.peakInsurerDrainUsdB, base.peakInsurerDrainUsdB)}. Losses fell in all ${mc.nPaths} reference paths, ${average}% on average.`,
   },
 ];
 
@@ -57,11 +57,14 @@ export default function GuidedTour({ step, result, baseline, onStep, onExit }: T
   const beat = beats[step];
   const last = step === beats.length - 1;
   return (
-    <section className="guided-tour panel" id="guided-tour" aria-label="Guided Tour">
-      <h2>{beat.title}</h2>
+    <section className="guided-tour" id="guided-tour" aria-label="Guided tour">
+      <div aria-live="polite" aria-atomic="true">
+        <h2>{beat.title}</h2>
+        <p>{beat.caption(result, baseline)}</p>
+      </div>
       <div className="tour-nav">
         <span className="tour-index">{step + 1} / {beats.length}</span>
-        <div className="tour-dots">
+        <div className="tour-steps">
           {beats.map((item, index) => (
             <button
               key={item.title}
@@ -69,7 +72,7 @@ export default function GuidedTour({ step, result, baseline, onStep, onExit }: T
               aria-label={`Step ${index + 1}: ${item.title}`}
               title={item.title}
               onClick={() => onStep(index)}
-            />
+            >{index + 1}</button>
           ))}
         </div>
         <button disabled={!step} onClick={() => onStep(step - 1)}><ChevronLeft size={13} />Back</button>
@@ -78,7 +81,6 @@ export default function GuidedTour({ step, result, baseline, onStep, onExit }: T
         </button>
         <button title="Exit tour (Esc)" onClick={onExit}>Exit</button>
       </div>
-      <p aria-live="polite" aria-atomic="true">{beat.caption(result, baseline)}</p>
     </section>
   );
 }

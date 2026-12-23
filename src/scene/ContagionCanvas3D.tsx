@@ -1,21 +1,18 @@
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { Box, Layers, Map } from "lucide-react";
 import { SECTORS, SECTOR_LABELS } from "../engine/edgarData";
 import type { SectorId, SimulationResult, ThreeRegimeComparison, YearlyFrame } from "../engine/types";
 import { lastYear, money } from "../components/model";
 import { ContagionEngine3D } from "./ContagionEngine3D";
-import { CAMERA_VIEWS, cumulativeLoss, fracture, warningLevel, type CameraView } from "./layout";
-import type { ScenePhoto } from "./camera";
+import { cumulativeLoss, fracture, warningLevel, type CameraView } from "./layout";
 
-export type CaptureScene = (width: number, height: number) => ScenePhoto | null;
+export type SceneActions = Pick<ContagionEngine3D, "capture" | "recenter">;
 
 export interface ContagionCanvas3DProps {
   frame: YearlyFrame;
   comparison: ThreeRegimeComparison;
   result: SimulationResult;
   view: CameraView;
-  onView: (view: CameraView) => void;
-  captureRef: RefObject<CaptureScene | null>;
+  sceneRef: RefObject<SceneActions | null>;
   selectedSector: SectorId | null;
   hoveredSector: SectorId | null;
   onSelectSector: (sector: SectorId | null) => void;
@@ -23,7 +20,6 @@ export interface ContagionCanvas3DProps {
   isPlaying: boolean;
 }
 
-const icons = { diorama: Box, basement: Layers, map: Map };
 const compactNames: Record<SectorId, string> = {
   ratepayers_public: "Grid", oracle_and_hyperscalers: "Cloud", insurers_private_credit_spvs: "SPVs",
   chipmakers_oems: "Chips", frontier_labs: "Labs", banks_bhc: "Banks", neoclouds_developers: "Neo",
@@ -50,35 +46,30 @@ function readout(id: SectorId, f: YearlyFrame) {
   }
 }
 
-function ViewGuide({ frame, result, view, comparison }: ContagionCanvas3DProps) {
-  if (view === "basement") {
-    const through = (r: SimulationResult) => frame.year === lastYear
-      ? r.totalLossesUsdB : cumulativeLoss(r.yearlyTrace, frame.year);
-    const loss = through(result);
-    const delta = loss - through(comparison.baseline);
-    return (
-      <div className="view-guide basement-key" aria-live="polite">
-        <span>Losses through {frame.year}</span><b>{money(loss)}</b>
-        {Math.abs(delta) > .05 && <strong className={delta < 0 ? "positive" : "adverse"}>
-          {delta > 0 ? "+" : ""}{money(delta)} vs baseline
-        </strong>}
-        <span className="storey-key">One floor per year</span>
-      </div>
-    );
-  }
-  if (view === "map") return <div className="view-guide map-key">N ↑ <span>Pick a district for filings</span></div>;
-  const regime = frame.activeRegime;
-  return <div className="view-guide flow-key" data-regime={regime}>
-    <span>Payments</span>
-    <span>{regime === "baseline" ? "Guarantees" : regime === "cf1_micro_only" ? "Stacked guarantees" : "Conserved guarantees"}</span>
-  </div>;
+function LossCaption({ frame, result, comparison }: ContagionCanvas3DProps) {
+  const through = (r: SimulationResult) => frame.year === lastYear
+    ? r.totalLossesUsdB : cumulativeLoss(r.yearlyTrace, frame.year);
+  const loss = through(result);
+  const baseline = through(comparison.baseline);
+  const delta = loss - baseline;
+  // At the end the ledger already shows both dollar figures.
+  const showRate = frame.year === lastYear && baseline > 0 && Math.abs(delta) > .05;
+  return (
+    <div className="basement-key" aria-live="polite">
+      <b>{showRate ? `${delta > 0 ? "+" : ""}${(delta / baseline * 100).toFixed(1)}%` : money(loss)}</b>
+      <span>Losses {showRate && "vs Baseline "}through {frame.year}</span>
+      {!showRate && Math.abs(delta) > .05 && <strong className={delta < 0 ? "positive" : "adverse"}>
+        {delta > 0 ? "+" : ""}{money(delta)} vs baseline
+      </strong>}
+    </div>
+  );
 }
 
 export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<ContagionEngine3D | null>(null);
   const latest = useRef(props);
-  const { captureRef, frame, view } = props;
+  const { sceneRef, frame, view } = props;
 
   useLayoutEffect(() => {
     const root = host.current!;
@@ -100,15 +91,15 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
       root.prepend(canvas);
       const instance = new ContagionEngine3D(root, canvas, gl, latest.current);
       engine.current = instance;
-      captureRef.current = (width, height) => instance.capture(width, height);
+      sceneRef.current = instance;
     });
     return () => {
       cancelAnimationFrame(start);
-      captureRef.current = null;
+      sceneRef.current = null;
       engine.current?.dispose();
       engine.current = null;
     };
-  }, [captureRef]);
+  }, [sceneRef]);
 
   useLayoutEffect(() => {
     latest.current = props;
@@ -117,20 +108,7 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
 
   return (
     <div className="contagion-field" ref={host} data-view={view} role="group" aria-label={`Sector exposures in ${frame.year}`}>
-      <div className="camera-tools">
-        <div className="view-switch" role="group" aria-label="Camera View">
-          {(Object.keys(CAMERA_VIEWS) as CameraView[]).map(id => {
-            const Icon = icons[id];
-            return (
-              <button key={id} aria-pressed={view === id} title={`Frame ${CAMERA_VIEWS[id]}`}
-                onClick={() => { props.onView(id); engine.current?.recenter(); }}>
-                <Icon size={15} />{CAMERA_VIEWS[id]}
-              </button>
-            );
-          })}
-        </div>
-        <ViewGuide {...props} />
-      </div>
+      {view === "basement" && <LossCaption {...props} />}
       <p className="scene-fallback">WebGL 2 is unavailable. Select a sector to inspect its filings.</p>
       <svg className="label-leaders" aria-hidden="true">
         <defs>

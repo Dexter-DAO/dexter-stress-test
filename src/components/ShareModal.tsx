@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import { Check, Copy, Download, Link2 } from "lucide-react";
-import type { CaptureScene } from "../scene/ContagionCanvas3D";
+import type { SceneActions } from "../scene/ContagionCanvas3D";
 import ResearchDialog from "./ResearchDialog";
 import { art, describeView, renderShareCard, type ShareView } from "./shareCard";
 
@@ -18,8 +18,8 @@ function hasFrame(canvas: HTMLCanvasElement) {
   return ctx.getImageData(0, 0, 32, 18).data.some((v, i) => i % 4 !== 3 && v > 20);
 }
 
-export default function ShareModal(props: ShareView & { captureRef: RefObject<CaptureScene | null>; onClose: () => void }) {
-  const { captureRef } = props;
+export default function ShareModal(props: ShareView & { sceneRef: RefObject<SceneActions | null>; onClose: () => void }) {
+  const { sceneRef } = props;
   const [link] = useState(() => window.location.href);
   const [view] = useState(() => describeView(props, link));
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -37,16 +37,17 @@ export default function ShareModal(props: ShareView & { captureRef: RefObject<Ca
     let frame = 0;
     let attempts = 0;
     let url = "";
-    const failed = () => setPreview({ url: "", hasScene: false });
-    function capture() {
+    const failed = () => { if (!cancelled) setPreview({ url: "", hasScene: false }); };
+    async function capture() {
       try {
-        const source = captureRef.current?.(art.width, art.height) ?? null;
+        const source = sceneRef.current?.capture(art.width, art.height) ?? null;
         const hasScene = !!source && hasFrame(source.canvas);
         if (!hasScene && ++attempts < 3) {
           frame = requestAnimationFrame(capture);
           return;
         }
-        const card = renderShareCard(view, hasScene ? source : null);
+        const card = await renderShareCard(view, hasScene ? source : null);
+        if (cancelled) return;
         card.toBlob(blob => {
           if (cancelled) return;
           if (!blob) return failed();
@@ -57,15 +58,13 @@ export default function ShareModal(props: ShareView & { captureRef: RefObject<Ca
         failed();
       }
     }
-    document.fonts.ready.then(() => {
-      if (!cancelled) frame = requestAnimationFrame(capture);
-    });
+    frame = requestAnimationFrame(capture);
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [view, captureRef]);
+  }, [view, sceneRef]);
 
   async function copy(target: CopyTarget) {
     setManual(null);
@@ -79,18 +78,18 @@ export default function ShareModal(props: ShareView & { captureRef: RefObject<Ca
   }
 
   return (
-    <ResearchDialog title="Share this stress test" subtitle={view.pill} onClose={props.onClose}>
+    <ResearchDialog title="Share this stress test" subtitle={view.summary} onClose={props.onClose}>
       <div className="share-view">
         <div className="permalink">
           <input aria-label="Permalink URL" readOnly value={link} onFocus={e => e.target.select()} />
           <button onClick={() => copy("permalink")}>
             {copied === "permalink" ? <Check size={16} /> : <Link2 size={16} />}
-            {copied === "permalink" ? "Copied" : "Copy Permalink"}
+            {copied === "permalink" ? "Copied" : "Copy link"}
           </button>
         </div>
         <div className="share-thumbnail" aria-live="polite">
           {preview?.url ? (
-            <img src={preview.url} alt={`Stress test PNG preview: ${view.pill}`} width="1600" height="900" />
+            <img src={preview.url} alt={`Stress test PNG preview: ${view.summary}`} width="1600" height="900" />
           ) : preview ? "PNG export is unavailable in this browser." : "Preparing the PNG card…"}
         </div>
         {preview?.url && !preview.hasScene && (
@@ -104,11 +103,11 @@ export default function ShareModal(props: ShareView & { captureRef: RefObject<Ca
             anchor.download = view.filename;
             anchor.click();
           }}>
-            <Download size={16} />Download X / Twitter PNG Card
+            <Download size={16} />Download PNG
           </button>
           <button onClick={() => copy("post")}>
             {copied === "post" ? <Check size={16} /> : <Copy size={16} />}
-            {copied === "post" ? "Copied" : "Copy Post Summary"}
+            {copied === "post" ? "Copied" : "Copy post"}
           </button>
         </div>
         {manual && (

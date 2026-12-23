@@ -13,8 +13,8 @@ interface WatchlistProps {
 export default function WatchlistModal({ onClose, onJump }: WatchlistProps) {
   return (
     <ResearchDialog
-      title="2027 EDGAR Watchlist"
-      subtitle="Select a filing or statutory trigger to inspect the affected sector in 2027."
+      title="2027 EDGAR watchlist"
+      subtitle="60 Documents / 51 SEC Filings. Select a date to inspect the affected sector in 2027."
       onClose={onClose}
     >
       <ol className="watchlist">
@@ -24,7 +24,7 @@ export default function WatchlistModal({ onClose, onJump }: WatchlistProps) {
               <time dateTime={event.dateIso}>{event.dateDisplay}</time>
               <span className="watch-facts">
                 <strong>{event.title}</strong>
-                <small>{event.issuerOrLaw} · {SECTOR_LABELS[event.sectorId].short}</small>
+                <small>{event.issuerOrLaw.replaceAll(" · ", ", ")} · {SECTOR_LABELS[event.sectorId].short}</small>
                 <span>{event.exactFilingAnchor}</span>
                 <b>{event.quantitativeThreshold}</b>
                 <span>{event.regimeSignal}</span>
