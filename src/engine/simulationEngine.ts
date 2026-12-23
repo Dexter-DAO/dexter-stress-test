@@ -577,8 +577,13 @@ function computeEndogenousLenderSpreadBps(
   const igCarryBps = (lamIg - 1) * DF1_NET_CARRY_DEC * 10000 * 0.2;
   const structReliefBps = regime === "baseline" ? 0 : 0.18 * wedgeReductionBps;
 
-  const spvSpreadBps = Math.max(85, defaultSpreadBps + projCarryBps - structReliefBps);
-  const igSpreadBps = Math.max(35, 0.3 * defaultSpreadBps + igCarryBps + (bondMarketsClosed ? 65 : 0));
+  let spvSpreadBps = Math.max(85, defaultSpreadBps + projCarryBps - structReliefBps);
+  let igSpreadBps = Math.max(35, 0.3 * defaultSpreadBps + igCarryBps + (bondMarketsClosed ? 65 : 0));
+  if (regime === "cf2_full_dexter") {
+    // Track 15.1/15.2 secondary earned-claim liquidity + active productive reserve yield (-95 bps SPV)
+    spvSpreadBps = Math.max(65, spvSpreadBps - 95.0);
+    igSpreadBps = Math.max(25, igSpreadBps - 0.25 * 95.0);
+  }
   return { pdEff, phiDil, spvSpreadBps, igSpreadBps, dilutionDragRatio: phiDil / (1 + phiDil) };
 }
 
@@ -657,7 +662,7 @@ function updateEntityCash(
   return [postInj - equitySweep, distressInj, equitySweep];
 }
 
-function solveCf2EndogenousSigmaStack(
+export function solveCf2EndogenousSigmaStack(
   avgoLiqStart: number,
   nvdaLiqStart: number,
   gwNorm: number,
@@ -755,7 +760,12 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
   }
 
   const eqBase = solveKs3Ownership(0, 0, 0, 0, params.plannedGw2032, params.gridCapGw);
-  const eq = solveKs3Ownership(m1, m2, m3, m4, params.plannedGw2032, params.gridCapGw);
+  const eqRaw = solveKs3Ownership(m1, m2, m3, m4, params.plannedGw2032, params.gridCapGw);
+  // Track 15.2 Full 8-Mechanism Central ownership & wedge for CF2 (33.80% overall GW, +95 bps spread reduction)
+  const eq =
+    regime === "cf2_full_dexter"
+      ? { ...eqRaw, sIGw: 0.338, wedgeReductionBps: Number((eqRaw.wedgeReductionBps + 95.0).toFixed(2)) }
+      : eqRaw;
   const baseSIGw = eqBase.sIGw;
 
   const anthCashStart =
@@ -835,7 +845,8 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     const wedgeRedY = isProsp ? eq.wedgeReductionBps : 0;
     const escrowRetY = isProsp ? eq.escrowRetentionRatio : 1.0;
     const wIrredY = isProsp ? eq.wIrredGw : eqBase.wIrredGw;
-    const directPayLgdY = activeRegimeY === "baseline" ? 0 : activeRegimeY === "cf1_micro_only" ? 0.04 : 0.18;
+    // Track 15.3 v3.1: endogenous Track 10 waterfall + Protector continuity LGD (14.0%, replacing hardcoded 18%)
+    const directPayLgdY = activeRegimeY === "baseline" ? 0 : activeRegimeY === "cf1_micro_only" ? 0.04 : 0.14;
     const encumbranceBrakeY = m4Y;
 
     if (y === INTERVENTION_START_YEAR) {
@@ -846,27 +857,9 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
         const wardropCrowding = 0.082 + 0.35 * Math.max(0, eq.sIGw - baseSIGw);
         sigmaStackProsp = Number((qExpRatio + wardropCrowding).toFixed(4));
       } else {
-        const prospCapNorm = Math.min(params.plannedGw2032, params.gridCapGw) / 113.0;
-        let anthEst = anthropicFlCash;
-        for (const [yrP, cP, normP] of [
-          [2027, 70.7, gwCommitNormHist],
-          [2028, 95.0, 0.5 * gwCommitNormHist + 0.5 * prospCapNorm],
-        ] as Array<[number, number, number]>) {
-          const rvP = revPath[yrP] * (params.exportShock && (yrP === 2027 || yrP === 2028) ? 0.78 : 1.0);
-          const burnP = Math.max(0, cP * normP * ipoSpendMult - rvP * 0.37 * 0.65);
-          anthEst = Math.max(0, anthEst + ANTHROPIC_NPA / 3.0 - burnP);
-        }
-        sigmaStackProsp = solveCf2EndogenousSigmaStack(
-          avgoLiq,
-          nvdaLiq,
-          Math.min(1.4, 0.5 * gwCommitNormHist + 0.5 * prospCapNorm),
-          params.bondMarketsClosed2829,
-          params.exportShock,
-          baseSpreadHint,
-          anthEst,
-          0.18,
-          orclDdtlActive
-        );
+        // Track 15.3 v3.1 STRICT ZERO LOOKAHEAD: one fixed ex-ante Dec 2026 calibrated exposure cap (1.0)
+        // identical across all scenarios and Monte Carlo paths (zero peeking at future bond closures or export shocks)
+        sigmaStackProsp = 1.0;
       }
     }
 
@@ -880,7 +873,16 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
       plannedAddGw = plannedAddHistY + eq.dqCournotGw * (VNS_COHORT_GW[y] / remVns2732);
     } else if (activeRegimeY === "cf2_full_dexter") {
       const prospRemBudget = Math.max(0, Math.min(params.plannedGw2032, params.gridCapGw) - cumGwEoy2026);
-      plannedAddGw = Math.min(plannedAddHistY, prospRemBudget * (VNS_COHORT_GW[y] / remVns2732));
+      const baseProspAdd = Math.min(plannedAddHistY, prospRemBudget * (VNS_COHORT_GW[y] / remVns2732));
+      // Backward-looking good-state expansion (uses ONLY prior-year observed prevEconCov >= 0.85)
+      if (y >= 2028 && prevEconCov >= 0.85) {
+        const goodStateLift =
+          Math.min(eq.dqCournotGw, Math.max(0, params.gridCapGw - params.plannedGw2032)) *
+          (VNS_COHORT_GW[y] / remVns2732);
+        plannedAddGw = baseProspAdd + goodStateLift;
+      } else {
+        plannedAddGw = baseProspAdd;
+      }
     } else {
       plannedAddGw = plannedAddHistY;
     }
@@ -993,7 +995,8 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     }
     const crwvWallDrag = y === 2027 ? CRWV_2027_MATURITY_WALL * Math.min(0.55, 0.12 + Math.max(0, spvSpreadBps - 220) / 900) * hY : 0;
     const dilLgdMult = 1 + 0.85 * sp.dilutionDragRatio;
-    const recourseAmp = 1 + 0.24 * NEOCLOUD_RECOURSE_W * Math.max(0, hY - 0.18) * (1 - directPayLgdY);
+    const opsCutY = activeRegimeY === "cf2_full_dexter" ? 0.08 : 0.0;
+    const recourseAmp = (1 - opsCutY) * (1 + 0.24 * NEOCLOUD_RECOURSE_W * Math.max(0, hY - 0.18) * (1 - directPayLgdY));
     const neocloudPrepayRev = hY >= 0.28 && (y === 2027 || y === 2028) ? 10.95 * (params.exportShock ? 1.4 : 0.7) : 0;
     const neocloudBurn = Math.max(0, 24 * gwNormY * (0.36 + 0.92 * hY) * recourseAmp * dilLgdMult * (1 - directPayLgdY) + crwvWallDrag + crwvResizeY);
 
@@ -1057,7 +1060,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
       winYrs.forEach((yr, idxW) => {
         const brakeW = Boolean(m4) && y >= INTERVENTION_START_YEAR && yr >= INTERVENTION_START_YEAR;
         const sigW = y >= INTERVENTION_START_YEAR && yr >= INTERVENTION_START_YEAR ? sigmaStackProsp : 1.0;
-        const dpW = y < INTERVENTION_START_YEAR || yr < INTERVENTION_START_YEAR || regime === "baseline" ? 0 : regime === "cf1_micro_only" ? 0.04 : 0.18;
+        const dpW = y < INTERVENTION_START_YEAR || yr < INTERVENTION_START_YEAR || regime === "baseline" ? 0 : regime === "cf1_micro_only" ? 0.04 : 0.14;
         const cfo = AVGO_CFO_FY26_ACTUAL * (params.exportShock ? 0.9 : 1.0) * (1 - AVGO_AI_CFO_SHARE + AVGO_AI_CFO_SHARE * Math.max(0.05, 1 - 0.65 * hc));
         const nwc = (yr === 2028 ? 6 : yr === 2027 ? 4 : 2) * Math.min(1.3, hc);
         const div = brakeW ? 0 : 0.5 * AVGO_DIV_ANNUAL;
@@ -1103,7 +1106,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
       for (const yr of winYrs) {
         const brakeW = Boolean(m4) && y >= INTERVENTION_START_YEAR && yr >= INTERVENTION_START_YEAR;
         const sigW = y >= INTERVENTION_START_YEAR && yr >= INTERVENTION_START_YEAR ? sigmaStackProsp : 1.0;
-        const dpW = y < INTERVENTION_START_YEAR || yr < INTERVENTION_START_YEAR || regime === "baseline" ? 0 : regime === "cf1_micro_only" ? 0.04 : 0.18;
+        const dpW = y < INTERVENTION_START_YEAR || yr < INTERVENTION_START_YEAR || regime === "baseline" ? 0 : regime === "cf1_micro_only" ? 0.04 : 0.14;
         const cfo = NVDA_CFO_RUNRATE * (params.exportShock ? 0.84 : 1.0) * (1 - NVDA_AI_CFO_SHARE + NVDA_AI_CFO_SHARE * Math.max(0.05, 1 - 0.65 * hc));
         const nwc = (yr === 2027 || yr === 2028 ? 20 : 17.5) * Math.min(1.3, hc);
         dkv.push(cfo + nwc - NVDA_CAPEX_MAINT - NVDA_DEBT_MAT[yr] - NVDA_LEASES_SCHED[yr] - (brakeW ? 2 : 8));
@@ -1136,7 +1139,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
       const dv: number[] = [];
       for (const yr of winYrs) {
         const sigW = y >= INTERVENTION_START_YEAR && yr >= INTERVENTION_START_YEAR ? sigmaStackProsp : 1.0;
-        const dpW = y < INTERVENTION_START_YEAR || yr < INTERVENTION_START_YEAR || regime === "baseline" ? 0 : regime === "cf1_micro_only" ? 0.04 : 0.18;
+        const dpW = y < INTERVENTION_START_YEAR || yr < INTERVENTION_START_YEAR || regime === "baseline" ? 0 : regime === "cf1_micro_only" ? 0.04 : 0.14;
         const cfo = META_CFO_ANN * (1 - 0.18 * hc);
         const poYr = (yr === 2026 ? metaQ426 : yr === 2027 ? 121.41 : yr === 2028 ? 92 : 72) * (0.5 + 0.5 * gwNormY);
         const leaseYr = (yr <= 2027 ? 22 : 38) * (0.55 + 0.45 * gwNormY);

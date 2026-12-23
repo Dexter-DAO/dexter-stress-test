@@ -142,7 +142,7 @@ export function defaultParamsFromPreset(
   };
 }
 
-/** Exact Track 14.3 v2.1 500-path correlated Monte Carlo summary (seed 20261222, reconciled constituents & stateful $10B ORCL RCF) */
+/** Exact Track 15.3 v3.1 500-path correlated Monte Carlo summary (seed 20261222, zero lookahead, full 5-mechanism architecture, reconciled constituents & stateful $10B ORCL RCF) */
 export const MONTE_CARLO_500_VERIFIED: MonteCarloSummary = {
   nPaths: 500,
   seed: 20261222,
@@ -170,22 +170,22 @@ export const MONTE_CARLO_500_VERIFIED: MonteCarloSummary = {
       naicCliffPct: 35.6,
     },
     cf2_full_dexter: {
-      realizedGw: { p10: 79.62, p50: 94.31, p90: 108.65, mean: 94.71 },
-      lossesUsdB: { p10: 101.77, p50: 177.91, p90: 328.39, mean: 202.88 },
-      injectionsUsdB: { p10: 96.79, p50: 231.6, p90: 453.48, mean: 260.23 },
-      insurerDrainUsdB: { p10: 0.0, p50: 0.03, p90: 10.09, mean: 2.96 },
+      realizedGw: { p10: 80.18, p50: 94.68, p90: 108.83, mean: 95.02 },
+      lossesUsdB: { p10: 102.12, p50: 179.62, p90: 341.58, mean: 207.35 },
+      injectionsUsdB: { p10: 96.79, p50: 239.24, p90: 499.61, mean: 275.61 },
+      insurerDrainUsdB: { p10: 0.0, p50: 0.03, p90: 13.91, mean: 3.76 },
       avgoBreachPct: 0.0,
-      nvdaBreachPct: 0.0,
-      orclFreezePct: 30.6,
-      crwvResizePct: 8.8,
-      naicCliffPct: 20.2,
+      nvdaBreachPct: 0.2,
+      orclFreezePct: 29.0,
+      crwvResizePct: 8.4,
+      naicCliffPct: 22.0,
     },
   },
   cf1WorsensPct: 100.0,
   cf2ReducesPct: 100.0,
-  cf2MeanSavingsUsdB: 74.56,
-  cf2MedianSavingsUsdB: 40.78,
-  cf2TailP10SavingsUsdB: 160.55,
+  cf2MeanSavingsUsdB: 70.09,
+  cf2MedianSavingsUsdB: 40.12,
+  cf2TailP10SavingsUsdB: 151.2,
 };
 
 export const FILING_XRAY_BY_SECTOR: Record<SectorId, FilingXRayEntry> = {
