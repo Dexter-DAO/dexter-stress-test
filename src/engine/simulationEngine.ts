@@ -779,6 +779,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
   const realizedAdds: Record<number, number> = { 2025: cumGw2025 };
 
   let anthropicFlCash = anthCashStart;
+  let otherLabsCash = 55.0;
   let neocloudCash = 28.0;
   let oracleCash = ORCL_CASH_START;
   let metaLiq = META_CASH_PRO_FORMA;
@@ -790,7 +791,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
   let insurerCash = 125.0;
 
   const sectorCash: Record<SectorId, number> = {
-    frontier_labs: anthropicFlCash + 55.0,
+    frontier_labs: anthropicFlCash + otherLabsCash,
     neoclouds_developers: neocloudCash,
     oracle_and_hyperscalers: oracleCash + metaLiq + big3Cash,
     chipmakers_oems: avgoLiq + nvdaLiq + oemCash,
@@ -800,6 +801,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
   };
 
   let orclDdtlDrawnCum = 0;
+  let orclRevOut = 0;
   const sectorLosses = emptySectorMap();
   const sectorInjections = emptySectorMap();
   const yearlyTrace: YearlyFrame[] = [];
@@ -960,15 +962,19 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     const df1EscrowLossY = escrowBalY * escrowDurY * escrowSpreadY;
     cumDf1EscrowLoss += df1EscrowLossY;
 
-    // Stage 1: Oracle
+    // Stage 1: Oracle (Stateful $10B RCF principal & interest)
+    const orclRevOpen = orclRevOut;
     const orclRefund = y === 2026 ? ORCL_BIS_REFUND : params.exportShock && y === 2027 ? 15.0 : 0;
     const orclCapexY = Math.max(ORCL_PO_SCHEDULE[y], 72 * gwNormY * (0.75 + 0.25 * (realizedAddGw / Math.max(0.1, plannedAddGw))));
     const orclCfoY = ORCL_CFO_EX_PREPAY * (0.55 + 0.45 * Math.max(0.2, 1 - 0.6 * hY));
     const orclDebtMatY = y === 2027 ? 9.924 : y === 2028 ? 10.145 : y === 2029 ? 5.5 : 9.25;
-    const orclIcr = Math.max(12, orclCfoY * 1.15) / Math.max(4.8, ORCL_DEBT_TOTAL * (0.068 + (params.rateShockBps + igSpreadBps) / 10000));
+    const orclIntRateY = 0.068 + (params.rateShockBps + igSpreadBps) / 10000;
+    const orclNetInt = Math.max(4.8, (ORCL_DEBT_TOTAL + orclRevOpen + orclDdtlDrawnCum) * orclIntRateY);
+    const orclRevIntY = orclRevOpen * orclIntRateY;
+    const orclIcr = Math.max(12, orclCfoY * 1.15) / orclNetInt;
     const orclRevFrozenY = orclIcr < ORCL_ICR_COVENANT;
     if (orclRevFrozenY) orclRevolverEverFrozen = true;
-    const orclRevolverAvail = orclRevFrozenY ? 0 : ORCL_REVOLVER;
+    const orclRevolverAvail = orclRevFrozenY ? 0 : Math.max(0, ORCL_REVOLVER - orclRevOpen);
 
     let orclAvgoDrawY = 0;
     if ((orclRevFrozenY || spvSpreadBps >= 320 || bondClosedY) && (y === 2027 || y === 2028) && orclDdtlDrawnCum < ORCL_AVGO_DDTL_CAP) {
@@ -1029,10 +1035,11 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     const anthScaleY = y <= 2027 ? gwCommitNormHist : 0.5 * gwCommitNormHist + 0.5 * gwNormY;
     const anthCommitY = (anthSched[y] ?? 65.0) * anthScaleY * ipoSpendMult;
     const anthNpaDrawY = (y === 2027 || y === 2028 || y === 2029) && hY < 0.8 ? ANTHROPIC_NPA / 3 : 0;
-    const anthBurnY = Math.max(0, anthCommitY - revY * 0.37 * 0.65);
+    const anthRevY = revY * 0.37 * 0.65;
+    const anthBurnY = Math.max(0, anthCommitY - anthRevY);
+    const anthNetCf = anthRevY + anthNpaDrawY - anthCommitY;
     const labBurnY = Math.max(0, anthBurnY * 2.05 + (y === 2027 || y === 2028 ? 14 * hY : 0));
-    const anthFlPostBurnY = Math.max(0, anthropicFlCash + anthNpaDrawY - anthBurnY);
-    anthropicFlCash = anthFlPostBurnY;
+    const anthFlPostBurnY = Math.max(0, anthropicFlCash + anthNetCf);
 
     const avgoHStarY = solveEndogenousHStar((hc) => {
       const winYrs = YEARS.filter((yr) => yr >= y && yr <= Math.min(2032, y + 1));
@@ -1176,10 +1183,19 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
       (y === 2027 || y === 2028 ? 6.5 * Math.max(0, hY - 0.35) * NEOCLOUD_RECOURSE_W : 0);
     const ratepayerHit = (y <= 2029 ? 7.4 : 4.5) + (hY >= 0.42 && y >= 2028 ? 6.5 * Math.max(0, hY - 0.28) * gwNormY : 0);
 
-    // Live Balance-Sheet Stock-Flow Updates
-    const tLabsToHs = 0.22 * revY + 0.55 * anthCommitY;
-    const tLabsToNeo = 0.12 * revY + 0.45 * anthCommitY;
-    const orclNetCf = orclCfoY + orclAvgoDrawY - orclCapexY - orclDebtMatY - orclRefund;
+    // Live Balance-Sheet Stock-Flow Updates (Reconciled Frontier Labs Constituents + Stateful $10B Oracle RCF)
+    const otherLabsCommitY = 1.05 * anthCommitY;
+    const totalLabsCommitY = anthCommitY + otherLabsCommitY;
+    const tLabsToHs = 0.55 * totalLabsCommitY;
+    const tLabsToNeo = 0.45 * totalLabsCommitY;
+    const otherLabsOpexY =
+      0.39 * 0.35 * revY +
+      aiPayrollFloor +
+      (y === 2027 || y === 2028 ? 14 * hY : 0) +
+      (params.exportShock && (y === 2027 || y === 2028) ? 12 : 0);
+    const otherLabsNetCf = 0.39 * revY - otherLabsCommitY - otherLabsOpexY;
+
+    const orclNetCf = orclCfoY + orclAvgoDrawY - orclCapexY - orclDebtMatY - orclRefund - orclRevIntY;
     const metaNetCf = metaCfoY - metaPoY - metaLeaseY - META_DEBT_MAT[y] - metaRvgY - metaLitOutY;
     const big3NetCf = big3CfY + amznLoanDrawY - big3CapexY - googlGuarY - anthNpaDrawY;
     const avgoNetCf = avgoCfoY + avgoNwcY - AVGO_CAPEX_FY26 - AVGO_DEBT_MAT[y] - AVGO_OTHER_COMM[y] - avgoPayoutY - avgoPoY - avgoRvgNet - 0.55 * orclAvgoDrawY;
@@ -1187,7 +1203,7 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     const oemNetCf = 12 - smciOem - dellDfs - muShock * 0.55 - bullwhipStrandedY * 0.45;
 
     const netOpCf: Record<SectorId, number> = {
-      frontier_labs: 0.62 * revY + anthNpaDrawY - (aiPayrollFloor + 0.12 * revY + Math.max(0, labBurnY - anthBurnY) * 0.85 + (params.exportShock && (y === 2027 || y === 2028) ? 12 : 0)) - tLabsToHs - tLabsToNeo,
+      frontier_labs: anthNetCf + otherLabsNetCf,
       neoclouds_developers: -(neocloudBurn + neocloudPrepayRev + df1EscrowLossY + indepEqY + indepGapY + bullwhipStrandedY * 0.35 + hySpvLoss * 0.25),
       oracle_and_hyperscalers: orclNetCf + metaNetCf + big3NetCf,
       chipmakers_oems: avgoNetCf + nvdaNetCf + oemNetCf,
@@ -1198,8 +1214,17 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
 
     const neoBond = bondClosedY ? 0 : spvSpreadBps < 340 ? 18 : 6;
     const orclCashPre = oracleCash + orclNetCf + orclBondY;
-    const orclRevDraw = Math.min(orclRevolverAvail, Math.max(0, 8 - orclCashPre));
-    const [newOrclCash, orclInj] = updateEntityCash(oracleCash, orclNetCf, orclBondY + orclRevDraw, 8, 55);
+    let orclRevDraw = 0;
+    let orclRevRepay = 0;
+    if (orclCashPre < 8) {
+      orclRevDraw = Math.min(orclRevolverAvail, 8 - orclCashPre);
+    } else if (orclCashPre > 8 && orclRevOpen > 0) {
+      orclRevRepay = Math.min(orclRevOpen, orclCashPre - 8);
+    }
+    orclRevOut = orclRevOpen + orclRevDraw - orclRevRepay;
+    const orclRevNetCf = orclRevDraw - orclRevRepay;
+
+    const [newOrclCash, orclInj] = updateEntityCash(oracleCash, orclNetCf, orclBondY + orclRevNetCf, 8, 55);
     const [newMetaLiq, metaInj] = updateEntityCash(metaLiq, metaNetCf, metaBondY, 25, 130);
     const [newBig3Cash, big3Inj] = updateEntityCash(big3Cash, big3NetCf, big3BondsY, 120, 350);
     oracleCash = newOrclCash;
@@ -1215,7 +1240,13 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     nvdaLiq = newNvdaLiq;
     oemCash = newOemCash;
 
-    const [newLabsCash, labsInj] = updateEntityCash(sectorCash.frontier_labs, netOpCf.frontier_labs, 0, 25, 260);
+    const [newAnthCash, anthInj] = updateEntityCash(anthropicFlCash, anthNetCf, 0, 0, 260);
+    const [newOtherLabsCash, otherLabsInj] = updateEntityCash(otherLabsCash, otherLabsNetCf, 0, 25, 140);
+    anthropicFlCash = newAnthCash;
+    otherLabsCash = newOtherLabsCash;
+    const newLabsCash = anthropicFlCash + otherLabsCash;
+    const labsInj = anthInj + otherLabsInj;
+
     const [newNeoCash, neoInj] = updateEntityCash(sectorCash.neoclouds_developers, netOpCf.neoclouds_developers, neoBond, 8, 60);
     const [newInsCash, insInj] = updateEntityCash(sectorCash.insurers_private_credit_spvs, netOpCf.insurers_private_credit_spvs, 0, 65, 190);
     const [newBankCash, bankInj] = updateEntityCash(sectorCash.banks_bhc, netOpCf.banks_bhc, 0, 120, 240);

@@ -142,50 +142,50 @@ export function defaultParamsFromPreset(
   };
 }
 
-/** Exact Track 14.3 v2 500-path correlated Monte Carlo summary (seed 20261222, verified in ai_buildout_forecast.json) */
+/** Exact Track 14.3 v2.1 500-path correlated Monte Carlo summary (seed 20261222, reconciled constituents & stateful $10B ORCL RCF) */
 export const MONTE_CARLO_500_VERIFIED: MonteCarloSummary = {
   nPaths: 500,
   seed: 20261222,
   regimes: {
     baseline: {
       realizedGw: { p10: 80.0, p50: 97.48, p90: 114.17, mean: 97.72 },
-      lossesUsdB: { p10: 117.1, p50: 208.28, p90: 482.41, mean: 267.16 },
-      injectionsUsdB: { p10: 43.1, p50: 213.12, p90: 620.63, mean: 297.41 },
+      lossesUsdB: { p10: 123.94, p50: 222.21, p90: 493.3, mean: 277.44 },
+      injectionsUsdB: { p10: 99.57, p50: 307.48, p90: 634.11, mean: 351.34 },
       insurerDrainUsdB: { p10: 0.0, p50: 0.1, p90: 25.99, mean: 9.28 },
       avgoBreachPct: 5.0,
       nvdaBreachPct: 5.4,
-      orclFreezePct: 29.6,
+      orclFreezePct: 45.2,
       crwvResizePct: 32.2,
       naicCliffPct: 32.4,
     },
     cf1_micro_only: {
       realizedGw: { p10: 85.81, p50: 99.66, p90: 115.25, mean: 100.21 },
-      lossesUsdB: { p10: 125.81, p50: 222.56, p90: 563.22, mean: 295.18 },
-      injectionsUsdB: { p10: 49.34, p50: 215.34, p90: 885.33, mean: 381.4 },
+      lossesUsdB: { p10: 134.14, p50: 237.29, p90: 569.72, mean: 305.6 },
+      injectionsUsdB: { p10: 112.1, p50: 295.02, p90: 893.62, mean: 434.5 },
       insurerDrainUsdB: { p10: 0.0, p50: 0.19, p90: 64.92, mean: 14.11 },
       avgoBreachPct: 10.6,
       nvdaBreachPct: 12.6,
-      orclFreezePct: 34.6,
+      orclFreezePct: 40.2,
       crwvResizePct: 19.8,
       naicCliffPct: 35.6,
     },
     cf2_full_dexter: {
       realizedGw: { p10: 79.62, p50: 94.31, p90: 108.65, mean: 94.71 },
-      lossesUsdB: { p10: 93.25, p50: 163.44, p90: 315.63, mean: 191.71 },
-      injectionsUsdB: { p10: 43.1, p50: 142.6, p90: 428.11, mean: 199.65 },
+      lossesUsdB: { p10: 101.77, p50: 177.91, p90: 328.39, mean: 202.88 },
+      injectionsUsdB: { p10: 96.79, p50: 231.6, p90: 453.48, mean: 260.23 },
       insurerDrainUsdB: { p10: 0.0, p50: 0.03, p90: 10.09, mean: 2.96 },
       avgoBreachPct: 0.0,
       nvdaBreachPct: 0.0,
-      orclFreezePct: 27.0,
+      orclFreezePct: 30.6,
       crwvResizePct: 8.8,
       naicCliffPct: 20.2,
     },
   },
   cf1WorsensPct: 100.0,
   cf2ReducesPct: 100.0,
-  cf2MeanSavingsUsdB: 75.45,
-  cf2MedianSavingsUsdB: 41.81,
-  cf2TailP10SavingsUsdB: 157.72,
+  cf2MeanSavingsUsdB: 74.56,
+  cf2MedianSavingsUsdB: 40.78,
+  cf2TailP10SavingsUsdB: 160.55,
 };
 
 export const FILING_XRAY_BY_SECTOR: Record<SectorId, FilingXRayEntry> = {
@@ -275,7 +275,7 @@ export const FILING_XRAY_BY_SECTOR: Record<SectorId, FilingXRayEntry> = {
       },
     ],
     mechanismPlainEnglish:
-      "Big-4 hyperscalers survive even severe busts off $702B/yr of core non-AI cash flow and retain ~80% of mega-campus ownership. Oracle sits on the fault line: thin interest coverage triggers its 3.0x revolver freeze in 29.6% of Monte Carlo paths and forces draws onto Broadcom's $15.7B backstop facility.",
+      "Big-4 hyperscalers survive even severe busts off $702B/yr of core non-AI cash flow and retain ~80% of mega-campus ownership. Oracle sits on the fault line: thin interest coverage triggers its 3.0x revolver freeze in 45.2% of Monte Carlo paths and forces draws onto Broadcom's $15.7B backstop facility.",
     dexterImpactPlainEnglish:
       "Public investment-grade revolvers already run at 1.01x-1.08x working capital, so Dexter's primary benefit here is systemic: capping upstream supply bullwhip and reducing indirect guarantee spillover into Oracle and hyperscaler VIEs.",
   },
@@ -403,7 +403,7 @@ export const WATCHLIST_2027: WatchlistEvent2027[] = [
     title: "Oracle Q3 FY27 10-Q: 3.0x ICR Revolver Covenant",
     issuerOrLaw: "Oracle (ORCL)",
     exactFilingAnchor: "$10B revolver freeze below 3.0x EBITDA/Net Interest + $13.3B BIS refund exposure",
-    quantitativeThreshold: "T2 2027 ICR = 3.36x (trips in 2028); T4 = 2.30x; MC freeze rate = 29.6%",
+    quantitativeThreshold: "T2 2027 ICR = 3.17x (trips in 2028); T4 = 2.14x; MC freeze rate = 45.2%",
     regimeSignal: "Dipping below 3.0x triggers revolver freeze and Broadcom $15.7B DDTL draw.",
     sectorId: "oracle_and_hyperscalers",
   },
