@@ -23,7 +23,7 @@ export default function TopHeader({ regime, onRegime, onOpen, touring, onTour }:
         </svg>
         <div>
           <h1>stress.dexter.cash</h1>
-          <p>The 2027 AI Buildout Stress Test · 60 SEC EDGAR Filings</p>
+          <p>The 2027 AI Buildout Stress Test · 60 Documents Across 51 SEC Filings</p>
         </div>
       </div>
       <div className="regime-switch" role="group" aria-label="Credit architecture">

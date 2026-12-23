@@ -114,7 +114,7 @@ export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
         <summary>Open Methodology</summary>
         <p>Each architecture faces the same 500 correlated paths. The model holds signed contracts fixed through 2026 and changes credit terms starting in 2027. The bars compare amounts within each metric, starting at zero.</p>
         <p>A breach occurs when annual stress exceeds the firm's modeled solvency threshold. Broadcom's test covers FY27–28 and Nvidia's covers FY29–30.</p>
-        <p>60 SEC Filings · Built by Dexter (<a href="https://dexter.cash" target="_blank" rel="noreferrer">dexter.cash</a>)</p>
+        <p>60 Documents Across 51 SEC Filings · Built by Dexter (<a href="https://dexter.cash" target="_blank" rel="noreferrer">dexter.cash</a>)</p>
       </details>
     </ResearchDialog>
   );

@@ -159,6 +159,6 @@ export function renderShareCard(view: ReturnType<typeof describeView>, source: H
   });
   ctx.fillStyle = muted;
   ctx.font = '500 18px Inter, sans-serif';
-  ctx.fillText("60 SEC EDGAR Filings · Model by Dexter", 42, 875);
+  ctx.fillText("60 Documents Across 51 SEC Filings · Model by Dexter", 42, 875);
   return card;
 }

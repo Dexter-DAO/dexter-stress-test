@@ -1,6 +1,6 @@
 # The 2027 AI Buildout Stress Test (`stress.dexter.cash`)
 
-Interactive 3D financial observatory modeling 2026-2032 AI infrastructure contagion across 60 SEC EDGAR filings, multi-period Hall cuts, Track 13A depressed-cubic Stage-2 dilution, and cyclic Knaster-Tarski NAIC insurer cliffs.
+Interactive 3D financial observatory modeling 2026-2032 AI infrastructure contagion across 60 documents from 51 SEC filings, multi-period Hall cuts, Track 13A depressed-cubic Stage-2 dilution, and cyclic Knaster-Tarski NAIC insurer cliffs.
 
 ## Run Locally
 

@@ -19,7 +19,7 @@ export const beats: Beat[] = [
   {
     title: "2026: Historical Commitments Locked",
     year: 2026, regime: "baseline", mode: "pre_ipo", sector: null,
-    caption: () => "All three systems start with the same 2025-2026 builds and signed 2026-2027 commitments from 60 SEC filings. Only new financing changes from 2027 onward.",
+    caption: () => "All three systems start with the same 2025-2026 builds and signed 2026-2027 commitments from 60 documents across 51 SEC filings. Only new financing changes from 2027 onward.",
   },
   {
     title: "2028 Crunch + Anthropic Burn Switch",

@@ -187,7 +187,7 @@ export default function App() {
         }}
       />
       <footer className="attribution">
-        60 SEC EDGAR Filings · Model by Dexter (<a href="https://dexter.cash" target="_blank" rel="noreferrer">dexter.cash</a>)
+        60 Documents Across 51 SEC Filings · Model by Dexter (<a href="https://dexter.cash" target="_blank" rel="noreferrer">dexter.cash</a>)
       </footer>
       {modal === "monte-carlo" && <MonteCarloModal onClose={() => setModal(null)} />}
       {modal === "share" && (
