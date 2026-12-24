@@ -888,7 +888,8 @@ export function runSimulation(params: SimulationInputParams): SimulationResult {
     }
 
     const revY = revPath[y] * (params.exportShock && (y === 2027 || y === 2028) ? 0.78 : 1.0);
-    const liftY = params.internalLift2028 * (revY / Math.max(1, revPath[2028])) * 0.75;
+    const [anchorRev2028, anchorLift2028] = y < 2028 ? [443.424, 93.5] : [revPath[2028], params.internalLift2028];
+    const liftY = anchorLift2028 * (revY / Math.max(1, anchorRev2028)) * 0.75;
     const bondClosedY = params.bondMarketsClosed2829 && (y === 2028 || y === 2029);
 
     const bindingPoUsdB =
