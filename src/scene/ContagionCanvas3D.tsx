@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { SECTORS, SECTOR_LABELS } from "../engine/edgarData";
 import type { SectorId, SimulationResult, ThreeRegimeComparison, YearlyFrame } from "../engine/types";
-import { money } from "../components/model";
+import { money, sectorName } from "../components/model";
 import { ContagionEngine3D } from "./ContagionEngine3D";
-import { cumulativeLoss, fracture, warningLevel, type CameraView } from "./layout";
+import { cumulativeLoss, warningLevel, type CameraView } from "./layout";
 
 export type SceneActions = Pick<ContagionEngine3D, "capture" | "recenter">;
 
@@ -17,12 +17,13 @@ export interface ContagionCanvas3DProps {
   hoveredSector: SectorId | null;
   onSelectSector: (sector: SectorId | null) => void;
   onHoverSector: (sector: SectorId | null) => void;
+  onOrbit?: () => void;
   isPlaying: boolean;
 }
 
 const compactNames: Record<SectorId, string> = {
-  ratepayers_public: "Grid", oracle_and_hyperscalers: "Cloud", insurers_private_credit_spvs: "SPVs",
-  chipmakers_oems: "Chips", frontier_labs: "Labs", banks_bhc: "Banks", neoclouds_developers: "Neo",
+  ratepayers_public: "Grid", oracle_and_hyperscalers: "Cloud", insurers_private_credit_spvs: "Insurers",
+  chipmakers_oems: "Chips", frontier_labs: "Labs", banks_bhc: "Banks", neoclouds_developers: "AI hosts",
 };
 const mapNames: Record<SectorId, string | [string, string]> = {
   chipmakers_oems: "NVDA · AVGO",
@@ -36,13 +37,23 @@ const mapNames: Record<SectorId, string | [string, string]> = {
 
 function readout(id: SectorId, f: YearlyFrame) {
   switch (id) {
-    case "chipmakers_oems": return fracture(f) ? `${fracture(f)} breach` : `${f.hY.toFixed(3)} hY`;
-    case "oracle_and_hyperscalers": return f.orclRevolverFrozen ? "ICR < 3×" : `${f.orclIcr.toFixed(2)}× ICR`;
-    case "neoclouds_developers": return f.crwvDdtl45ResizeUsdB > 0 ? "Resize" : `${f.crwvProjDscr.toFixed(2)}× DSCR`;
-    case "insurers_private_credit_spvs": return `${f.naicC1Mult.toFixed(2)}× C-1`;
-    case "ratepayers_public": return `${f.cumGw.toFixed(1)} GW`;
-    case "frontier_labs": return money(f.anthCashEoyUsdB);
-    case "banks_bhc": return money(f.sectorCashEoy[id]);
+    case "chipmakers_oems": {
+      // Use this year's actual breach events, not the seven-year flags.
+      const avgo = f.dominoEvents.some(event => event.startsWith("BROADCOM BREACH"));
+      const nvda = f.dominoEvents.some(event => event.startsWith("NVIDIA BREACH"));
+      if (avgo || nvda) return `${avgo && nvda ? "AVGO + NVDA" : avgo ? "AVGO" : "NVDA"} breach`;
+      return f.hY >= .65 ? "High stress" : "Solvent";
+    }
+    case "oracle_and_hyperscalers": return f.orclRevolverFrozen ? "Revolver frozen" : "Solvent";
+    case "neoclouds_developers":
+      if (f.crwvDdtl45ResizeUsdB > 0) return "Debt resize";
+      return f.sectorAnnualLoss[id] >= .05 ? `${money(f.sectorAnnualLoss[id])} loss` : "Solvent";
+    case "insurers_private_credit_spvs":
+      if (f.insDrainUsdB >= 10) return `$${Math.round(f.insDrainUsdB)}B capital hit`;
+      return f.insDrainUsdB >= .5 ? `$${Math.round(f.insDrainUsdB)}B drain` : "Normal";
+    case "ratepayers_public": return `${Math.round(f.activeGw)} GW built`;
+    case "frontier_labs": return `$${Math.round(f.anthCashEoyUsdB)}B cash left`;
+    case "banks_bhc": return `$${Math.round(f.sectorCashEoy[id])}B liquidity`;
   }
 }
 
@@ -116,7 +127,7 @@ export default function ContagionCanvas3D(props: ContagionCanvas3DProps) {
             onFocus={e => { if (e.currentTarget.matches(":focus-visible")) props.onHoverSector(id); }}
             onBlur={() => props.onHoverSector(null)}
             onClick={() => props.onSelectSector(id)}>
-            {SECTOR_LABELS[id].short}
+            {sectorName(id)}
             <span>{reading}</span>
             {view === "map" && <small>
               {typeof names === "string" ? names : <>{names[0]}<i> · </i>{names[1]}</>}

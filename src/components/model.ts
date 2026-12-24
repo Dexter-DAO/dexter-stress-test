@@ -1,15 +1,16 @@
-import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTORS, YEARS } from "../engine/edgarData";
+import { defaultParamsFromPreset, SCENARIO_PRESETS, SECTOR_LABELS, SECTORS, YEARS } from "../engine/edgarData";
 import type { RegimeId, SectorId, SimulationInputParams, ThreeRegimeComparison } from "../engine/types";
 import type { CameraView } from "../scene/layout";
 
 export const appName = "The AI Balance Sheet";
 export const wordmark = "/dexter-wordmark-white.svg";
 export const phoneView = "(max-width: 640px) and (orientation: portrait)";
+export const sectorName = (id: SectorId) => id === "insurers_private_credit_spvs" ? "Insurers" : SECTOR_LABELS[id].short;
 
 export const regimes = [
-  { id: "baseline", result: "baseline", label: "Baseline", detail: "Today's system" },
-  { id: "cf1_micro_only", result: "cf1", label: "Micro-Only", detail: "CF1 · Fast credit without an exposure cap" },
-  { id: "cf2_full_dexter", result: "cf2", label: "Full Dexter", detail: "CF2 · Conserved guarantees from 2027" },
+  { id: "baseline", result: "baseline", label: "Today", detail: "Current bilateral credit silos" },
+  { id: "cf1_micro_only", result: "cf1", label: "Uncapped Credit", detail: "Faster linked credit without a shared exposure cap" },
+  { id: "cf2_full_dexter", result: "cf2", label: "With Dexter", detail: "Linked credit with shared exposure caps and reserve yield" },
 ] as const satisfies ReadonlyArray<{
   id: RegimeId;
   result: keyof ThreeRegimeComparison;
@@ -18,16 +19,18 @@ export const regimes = [
 }>;
 
 export const ipoModes = [
-  { id: "pre_ipo", label: "Pre-IPO", detail: "$146.8B" },
-  { id: "post_ipo_fixed", label: "Post-IPO", detail: "Fixed" },
-  { id: "post_ipo_scaled", label: "Post-IPO", detail: "Scaled 1.6x" },
+  { id: "pre_ipo", label: "Stays private", detail: "$146.8B cash" },
+  { id: "post_ipo_fixed", label: "Goes public", detail: "Same budget" },
+  { id: "post_ipo_scaled", label: "Goes public", detail: "Spends 1.6x" },
 ] as const;
 
+export const rateChange = (bps: number) => `${bps > 0 ? "+" : ""}${(bps / 100).toFixed(2)} points`;
+
 export const sliders = [
-  { key: "revenueMultiplier", query: "rev", label: "End-user AI revenue", min: 0.4, max: 2, step: 0.05, display: (n: number) => `${n.toFixed(2)}x` },
-  { key: "plannedGw2032", query: "gw", label: "Planned 2032 capacity", min: 80, max: 188.4, step: 1, display: (n: number) => `${n} GW` },
-  { key: "gpuLife", query: "gpu", label: "GPU economic life", min: 4, max: 6, step: 0.5, display: (n: number) => `${n.toFixed(1)} yrs` },
-  { key: "rateShockBps", query: "rate", label: "Real interest rate shock", min: -75, max: 225, step: 25, display: (n: number) => `${n > 0 ? "+" : ""}${n} bps` },
+  { key: "revenueMultiplier", query: "rev", label: "AI revenue vs. forecast", min: 0.4, max: 2, step: 0.05, display: (n: number) => `${n.toFixed(2)}x` },
+  { key: "plannedGw2032", query: "gw", label: "Planned capacity by 2032", min: 80, max: 188.4, step: 1, display: (n: number) => `${n} GW` },
+  { key: "gpuLife", query: "gpu", label: "Time before replacing GPUs", min: 4, max: 6, step: 0.5, display: (n: number) => `${n.toFixed(1)} years` },
+  { key: "rateShockBps", query: "rate", label: "Rate change after inflation", min: -75, max: 225, step: 25, display: rateChange },
 ] as const;
 
 export type Slider = (typeof sliders)[number];

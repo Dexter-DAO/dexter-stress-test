@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { MONTE_CARLO_500_VERIFIED as mc } from "../engine/edgarData";
-import type { RegimeId, SectorId, SimulationInputParams, SimulationResult } from "../engine/types";
+import type { RegimeId, SimulationResult } from "../engine/types";
 import type { CameraView } from "../scene/layout";
 import { money } from "./model";
 
@@ -8,78 +8,69 @@ interface Beat {
   title: string;
   year: number;
   regime: RegimeId;
-  mode: SimulationInputParams["anthropicIpoMode"];
-  sector: SectorId | null;
-  view?: CameraView;
+  view: CameraView;
   caption: (result: SimulationResult, baseline: SimulationResult) => string;
 }
 
-const savings = (value: number, baseline: number) => `${Math.round((1 - value / baseline) * 100)}%`;
-const average = (100 * mc.cf2MeanSavingsUsdB / mc.regimes.baseline.lossesUsdB.mean).toFixed(1);
+const paths = (percent: number) =>
+  `${percent === 100 ? "all" : `${Math.round(mc.nPaths * percent / 100)} of`} ${mc.nPaths} simulations`;
 
 export const beats: Beat[] = [
   {
-    title: "2026: Signed contracts stay fixed",
-    year: 2026, regime: "baseline", mode: "pre_ipo", sector: null,
-    caption: () => "All three systems start with the same 2025–26 builds and signed 2026–27 commitments. Only new financing changes from 2027 onward.",
+    title: "The AI Economy on One Table",
+    year: 2026, regime: "baseline", view: "diorama",
+    caption: () => "The buildings represent NVIDIA, Oracle, CoreWeave, Apollo, JPMorgan and their peers. The lines trace leases, chip orders and loan guarantees from 51 SEC filings. Choose Next to see what happens when credit dries up.",
   },
   {
-    title: "2028: Anthropic spends down its cash",
-    year: 2028, regime: "baseline", mode: "post_ipo_scaled", sector: "chipmakers_oems",
-    caption: r => `Bond markets close in 2028–29. The ${r.peakNaicC1Mult.toFixed(2)}x NAIC capital charge drains $${Math.round(r.peakInsurerDrainUsdB)}B from insurers. Anthropic increases compute spending 1.6x after its IPO, pushing Broadcom into an FY28 breach at h* = ${r.avgoFy28HStar.toFixed(3)}.`,
+    title: "When 2028 Hits",
+    year: 2028, regime: "baseline", view: "diorama",
+    caption: r => `In this scenario, AI revenue growth slows and bond markets freeze. Oracle loses access to its $10B credit line and insurers lose $${Math.round(r.peakInsurerDrainUsdB)}B in capital. Seven-year losses reach ${money(r.totalLossesUsdB)}. Select any building to see its SEC filings.`,
   },
   {
-    title: "2028: Competing claims on the same guarantee",
-    year: 2028, regime: "cf1_micro_only", mode: "pre_ipo", sector: null,
-    caption: (r, base) => `Each split strand is another claim on a guarantee. Broadcom breaches in 2028, then Nvidia in 2029. Seven-year losses rise ${money(r.totalLossesUsdB - base.totalLossesUsdB)} above baseline.`,
+    title: "Why Uncapped Credit Backfires",
+    year: 2028, regime: "cf1_micro_only", view: "diorama",
+    caption: (r, base) => `The red strands show several lenders counting on the same guarantee. Suppliers borrow faster, but Broadcom and NVIDIA run short of cash when the claims come due. Losses rise in ${paths(mc.cf1WorsensPct)}. The extra cost here is ${money(r.totalLossesUsdB - base.totalLossesUsdB)}.`,
   },
   {
-    title: "2032: The Loss Basement",
-    year: 2032, regime: "cf1_micro_only", mode: "pre_ipo", sector: null, view: "basement",
-    caption: r => `Each floor under the table records one year of losses. Deeper floors mean larger losses, at the same scale across all seven sectors. Chipmakers account for ${money(r.sectorLossesUsdB.chipmakers_oems)} of the ${money(r.totalLossesUsdB)} total.`,
+    title: "Look Underneath the Table",
+    year: 2032, regime: "baseline", view: "basement",
+    caption: () => "Each dark tower shows one sector's losses under today's rules, one floor per year from 2026 to 2032. Deeper floors mean bigger losses on the same dollar scale. Select Loss Basement or drag below the horizon to return here.",
   },
   {
-    title: "2032: Full Dexter caps the guarantees",
-    year: 2032, regime: "cf2_full_dexter", mode: "pre_ipo", sector: null, view: "basement",
-    caption: (r, base) => `Dexter caps claims on each guarantor from 2027 and invests idle reserves in T-bills. T2 losses fall ${savings(r.totalLossesUsdB, base.totalLossesUsdB)} (${money(base.totalLossesUsdB - r.totalLossesUsdB)}) and peak insurer drain falls ${savings(r.peakInsurerDrainUsdB, base.peakInsurerDrainUsdB)}. Losses fell in all ${mc.nPaths} reference paths, ${average}% on average.`,
+    title: "Flip Dexter On",
+    year: 2032, regime: "cf2_full_dexter", view: "basement",
+    caption: (r, base) => `Lenders cap each backer's total guarantees. Reserves earn Treasury interest. The $989M Delta Forge escrow tank drains as the arcs turn green. Losses fall ${money(base.totalLossesUsdB - r.totalLossesUsdB)} here, with savings in ${paths(mc.cf2ReducesPct)}. Drag the timeline, pick a building or try Controls.`,
   },
 ];
 
 interface TourProps {
   step: number;
+  leaving: boolean;
   result: SimulationResult;
   baseline: SimulationResult;
   onStep: (index: number) => void;
   onExit: () => void;
 }
 
-export default function GuidedTour({ step, result, baseline, onStep, onExit }: TourProps) {
+export default function GuidedTour({ step, leaving, result, baseline, onStep, onExit }: TourProps) {
   const beat = beats[step];
   const last = step === beats.length - 1;
   return (
-    <section className="guided-tour" id="guided-tour" aria-label="Guided tour">
+    <section className="guided-tour" id="guided-tour" aria-label="Walkthrough" inert={leaving}>
       <div aria-live="polite" aria-atomic="true">
-        <h2>{beat.title}</h2>
+        <h2><span className="sr-only">Step {step + 1} of {beats.length}: </span>{beat.title}</h2>
         <p>{beat.caption(result, baseline)}</p>
       </div>
+      <button className="tour-skip" title="Skip walkthrough (Esc)" onClick={onExit}>Skip</button>
       <div className="tour-nav">
-        <span className="tour-index">{step + 1} / {beats.length}</span>
-        <div className="tour-steps">
-          {beats.map((item, index) => (
-            <button
-              key={item.title}
-              aria-current={index === step ? "step" : undefined}
-              aria-label={`Step ${index + 1}: ${item.title}`}
-              title={item.title}
-              onClick={() => onStep(index)}
-            >{index + 1}</button>
-          ))}
+        <span className="tour-index" aria-hidden="true">{step + 1} / {beats.length}</span>
+        <div className="tour-progress" aria-hidden="true">
+          <i style={{ transform: `scaleX(${(step + 1) / beats.length})` }} />
         </div>
-        <button disabled={!step} onClick={() => onStep(step - 1)}><ChevronLeft size={13} />Back</button>
+        <button disabled={!step} onClick={() => onStep(step - 1)}>Back</button>
         <button className="tour-next" onClick={() => last ? onExit() : onStep(step + 1)}>
-          {last ? "Finish" : "Next"}{!last && <ChevronRight size={13} />}
+          {last ? "Explore" : "Next"}<ArrowRight size={17} aria-hidden="true" />
         </button>
-        <button title="Exit tour (Esc)" onClick={onExit}>Exit</button>
       </div>
     </section>
   );

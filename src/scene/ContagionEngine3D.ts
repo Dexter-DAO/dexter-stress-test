@@ -68,6 +68,7 @@ export class ContagionEngine3D {
   private pose!: Pose;
   private width = 0;
   private height = 0;
+  private left = 0;
   private ratio = 1;
   private towerScale = 1;
   private unit = 25;
@@ -133,6 +134,7 @@ export class ContagionEngine3D {
     canvas.addEventListener("pointerleave", this.pointerLeave, { signal });
     canvas.addEventListener("pointerup", this.pointerUp, { signal });
     canvas.addEventListener("pointercancel", this.cancelPointer, { signal });
+    canvas.addEventListener("wheel", () => this.props.onOrbit?.(), { signal, passive: true });
     canvas.addEventListener("webglcontextlost", this.contextLost, { signal });
     canvas.addEventListener("webglcontextrestored", this.contextRestored, { signal });
     window.addEventListener("resize", this.measure, { signal });
@@ -188,6 +190,14 @@ export class ContagionEngine3D {
     const ratio = Math.min(Math.max(1.55, window.devicePixelRatio), this.portrait.matches ? 3 : 2.25,
       Math.sqrt(2_050_000 / (w*h)));
     const resized = this.width !== w || this.height !== h;
+    if (resized && this.height && !this.manual && w >= this.width && h >= this.height) {
+      // Start the flight from the same screen position and magnification
+      // when the guide releases space to the left or below the drawing.
+      this.center.x += this.left - rect.left;
+      const focal = focalLength(this.height, this.camera.fov);
+      this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / (2 * focal)));
+    }
+    this.left = rect.left;
     if (resized || ratio !== this.ratio) {
       this.width = w;
       this.height = h;
@@ -204,8 +214,9 @@ export class ContagionEngine3D {
     }
     const figure = this.figure.getBoundingClientRect();
     const right = Math.ceil(figure.right - rect.left) + 16;
-    const bottom = Math.max(0, Math.ceil(figure.bottom - rect.top) + 8);
-    const share = !this.props.selectedSector && w >= 970 && h > 390;
+    // In the desktop walkthrough the figure and guide sit beside the canvas.
+    const bottom = right <= 0 ? 0 : Math.max(0, Math.ceil(figure.bottom - rect.top) + 8);
+    const share = bottom > 0 && !this.props.selectedSector && w >= 970 && h > 390;
     this.bounds.corner = share ? { right, bottom } : undefined;
     this.bounds.top = share ? 0 : Math.min(bottom, h - 1);
     this.canvas.style.setProperty("--clear-x", `${share ? right : w}px`);
@@ -382,15 +393,14 @@ export class ContagionEngine3D {
         const through = cumulativeLoss(result.yearlyTrace, frame.year, id);
         if (view === "basement" || hit?.year) {
           metric.textContent = `${hit?.year ?? frame.year} loss · ${money(hit?.loss ?? frame.sectorAnnualLoss[id])}`;
-          detail.textContent = `${money(through)} cumulative through ${frame.year} · $${this.unit}B per model unit`;
+          detail.textContent = `${money(through)} in total losses through ${frame.year}`;
         } else {
           metric.textContent = `${pct(frame.sectorStress[id])} stress · ${money(frame.sectorAnnualLoss[id])} loss in ${frame.year}`;
-          detail.textContent = id === "ratepayers_public" ? `${frame.cumGw.toFixed(1)} of ${result.gridCapGw} GW built` :
-            id === "neoclouds_developers" ? `DF1: ${pct(frame.escrowRetentionRatio)} retained · ${frame.crwvProjDscr.toFixed(2)}× DSCR` :
-            id === "insurers_private_credit_spvs" ? `${frame.naicC1Mult.toFixed(2)}× NAIC · ${money(frame.insDrainUsdB)} drain` :
-            id === "oracle_and_hyperscalers" ? `${frame.orclIcr.toFixed(2)}× ICR · Revolver ${frame.orclRevolverFrozen ? "frozen" : "open"}` :
-            id === "chipmakers_oems" ? `hY ${frame.hY.toFixed(3)} · AVGO ${frame.avgoHStar.toFixed(3)} · NVDA ${frame.nvdaHStar.toFixed(3)}` :
-            `Year-end cash ${money(frame.sectorCashEoy[id])}`;
+          detail.textContent = id === "ratepayers_public" ? `${frame.activeGw.toFixed(1)} GW in use · ${result.gridCapGw} GW grid limit` :
+            id === "neoclouds_developers" ? `Delta Forge: ${pct(frame.escrowRetentionRatio)} still in escrow` :
+            id === "insurers_private_credit_spvs" ? `${money(frame.insDrainUsdB)} hit to insurer capital` :
+            id === "oracle_and_hyperscalers" ? `Oracle's $10B credit line is ${frame.orclRevolverFrozen ? "frozen" : "open"}` :
+            `${money(frame.sectorCashEoy[id])} in year-end cash`;
         }
       } else if (arc) {
         title.textContent = arc.label;
@@ -453,10 +463,16 @@ export class ContagionEngine3D {
   private beginOrbit = () => { this.manual = true; this.flying = 0; };
   private pointerDown = (e: PointerEvent) => {
     this.down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+    if (!this.down) this.props.onOrbit?.();
   };
   private pointerMove = (e: PointerEvent) => {
     if (e.buttons) {
-      if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5) this.down = null;
+      // A press alone may still be a building pick. Keep the camera in place
+      // until the gesture has crossed the same drag threshold as pointerUp.
+      if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5) {
+        this.down = null;
+        this.props.onOrbit?.();
+      }
       this.pointerLeave();
       return;
     }

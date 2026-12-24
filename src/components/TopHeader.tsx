@@ -1,4 +1,4 @@
-import { CalendarDays, ChartNoAxesColumn, Compass, Share } from "lucide-react";
+import { CalendarDays, ChartNoAxesColumn, Share } from "lucide-react";
 import type { ReactNode } from "react";
 import { appName, wordmark, type ModalId } from "./model";
 
@@ -6,10 +6,11 @@ interface HeaderProps {
   regimeSwitch: ReactNode;
   onOpen: (id: ModalId) => void;
   touring: boolean;
+  visited: boolean;
   onTour: () => void;
 }
 
-export default function TopHeader({ regimeSwitch, onOpen, touring, onTour }: HeaderProps) {
+export default function TopHeader({ regimeSwitch, onOpen, touring, visited, onTour }: HeaderProps) {
   return (
     <header className="command-bar">
       <div className="brand">
@@ -21,8 +22,10 @@ export default function TopHeader({ regimeSwitch, onOpen, touring, onTour }: Hea
       </div>
       {regimeSwitch}
       <nav className="header-actions" aria-label="Research and sharing">
-        <button title="Guided tour" aria-label="Guided tour" aria-expanded={touring} onClick={onTour}>
-          <Compass size={19} /><span>Tour</span>
+        <button className="walkthrough-launch" data-new={!visited || undefined}
+          title={touring ? "Close walkthrough (Esc)" : "Start walkthrough"}
+          aria-expanded={touring} aria-controls={touring ? "guided-tour" : undefined} onClick={onTour}>
+          Walkthrough
         </button>
         <button title="500-path Monte Carlo" aria-label="Monte Carlo" aria-haspopup="dialog" onClick={() => onOpen("monte-carlo")}>
           <ChartNoAxesColumn size={19} /><span>Monte Carlo</span>

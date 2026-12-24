@@ -18,8 +18,8 @@ interface DockProps {
 }
 
 const shocks = [
-  { key: "bondMarketsClosed2829", label: "2028–29 bond market freeze" },
-  { key: "exportShock", label: "2027–28 export control shock" },
+  { key: "bondMarketsClosed2829", label: "Freeze bond markets in 2028–29" },
+  { key: "exportShock", label: "Restrict exports in 2027–28" },
 ] as const;
 
 interface SliderProps {
@@ -104,7 +104,7 @@ export default function ControlDock({
             return (
               <button
                 key={p.id}
-                title={p.summary}
+                title={`${p.shortLabel}: ${p.probPct}% probability in the model`}
                 aria-pressed={active}
                 onClick={() => onChange(defaultParamsFromPreset(p.id))}
               >
@@ -118,13 +118,13 @@ export default function ControlDock({
         </div>
         <div className="challenge">
           <button onClick={onBreakBroadcom} aria-label="Break Broadcom" aria-describedby="challenge-result"
-            title="Load T2 Credit Crunch, Micro-Only, 2028, 1.00x revenue">
+            title="Try the 2028 credit crunch with Uncapped Credit and 1.00x revenue">
             Break Broadcom<ArrowUpRight size={16} />
           </button>
-          <p id="challenge-result">At 1.00x revenue Broadcom breaches. It stays solvent at 0.95x and 1.05x.</p>
+          <p id="challenge-result">Try 0.95x vs 1.00x vs 1.05x revenue</p>
         </div>
-        <section className="ipo-group" aria-label="Anthropic IPO burn switch">
-          <h3>Anthropic IPO burn · Nov 2026</h3>
+        <section className="ipo-group" aria-label="Anthropic funding and spending">
+          <h3>Anthropic in November 2026</h3>
           <div className="ipo-options">
             {ipoModes.map(mode => (
               <button
@@ -136,10 +136,10 @@ export default function ControlDock({
               </button>
             ))}
           </div>
-          <button className="ipo-impact" onClick={() => onSelect("chipmakers_oems")}>
-            Broadcom FY28 h* <b>{result.avgoFy28HStar.toFixed(3)}</b>
+          <button className="ipo-impact" title="See Broadcom's solvency test" onClick={() => onSelect("chipmakers_oems")}>
+            Broadcom in 2027–28
             <span className={result.avgoRealizedBreach ? "adverse" : "positive"}>
-              {result.avgoRealizedBreach ? "BREACH" : "SOLVENT"}
+              {result.avgoRealizedBreach ? "Short of cash" : "Solvent"}
             </span>
           </button>
         </section>

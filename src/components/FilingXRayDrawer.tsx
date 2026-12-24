@@ -11,12 +11,26 @@ interface DrawerProps {
   onClose: () => void;
 }
 
+function yearlyReading(sector: SectorId, f: YearlyFrame) {
+  switch (sector) {
+    case "oracle_and_hyperscalers":
+      return `Oracle interest coverage (ICR): ${f.orclIcr.toFixed(2)}×. Its $10B credit line freezes below 3.00×.`;
+    case "neoclouds_developers":
+      return `CoreWeave debt service coverage (DSCR): ${f.crwvProjDscr.toFixed(3)}×. Below 1.20×, lenders can reduce the loan.`;
+    case "insurers_private_credit_spvs":
+      return `Insurer capital charge (NAIC C-1): ${f.naicC1Mult.toFixed(2)}×. Capital hit: ${money(f.insDrainUsdB)}.`;
+    case "frontier_labs": return `Anthropic ends the year with ${money(f.anthCashEoyUsdB)} in cash.`;
+    case "ratepayers_public": return `${f.activeGw.toFixed(1)} GW in use out of ${f.cumGw.toFixed(1)} GW built.`;
+    default: return null;
+  }
+}
+
 function ChipBridge({ frame, result }: Pick<DrawerProps, "frame" | "result">) {
   const { avgoHStar, nvdaHStar, hY } = frame;
   const scale = Math.max(avgoHStar, nvdaHStar, hY, 1) * 1.06;
   return (
     <section className="bridge">
-      <h3>Broadcom FY28 benchmark bridge</h3>
+      <h3>Broadcom's 2028 borrowing scenarios</h3>
       <div className="benchmarks">
         <span>1 yr closed<b>0.576</b></span>
         <span>2 yrs closed<b>0.719</b></span>
@@ -26,7 +40,7 @@ function ChipBridge({ frame, result }: Pick<DrawerProps, "frame" | "result">) {
       <p>
         Each bar shows stress (hY). The tick marks the threshold (h*) for {frame.year}
         {frame.year === lastYear ? ", the final model year" : ` and ${frame.year + 1}`}.
-        {" "}Color marks the issuer under test. The ledger shows the lower threshold in each test window.
+        {" "}The company runs short of cash when the bar passes the tick during its test years.
       </p>
       {([
         ["AVGO", avgoHStar, "FY27-28", result.avgoFy28HStar, frame.year === 2027 || frame.year === 2028],
@@ -53,6 +67,7 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
   if (!sector) return null;
   const data = FILING_XRAY_BY_SECTOR[sector];
   const stress = frame.sectorStress[sector];
+  const reading = yearlyReading(sector, frame);
   const pct = Math.round(stress * 100);
   const metrics = [
     { label: "Losses", field: "sectorLossesUsdB" },
@@ -77,6 +92,7 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
         <div className="meter" role="meter" aria-label="Sector stress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <i style={{ width: `${pct}%`, color: stressColor(stress) }} />
         </div>
+        {reading && <p className="yearly-reading">{reading}</p>}
         <table className="sector-ledger">
           <caption>2026–2032 sector totals</caption>
           <thead>
@@ -101,7 +117,7 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
           </div>
         )}
         <section>
-          <h3>Filing &amp; statutory references</h3>
+          <h3>SEC filings and regulations</h3>
           {data.filings.map(filing => (
             <article className="filing" key={filing.issuer}>
               <h4>{filing.issuer}</h4>
@@ -116,7 +132,7 @@ export default function FilingXRayDrawer({ sector, frame, comparison, result, on
           <p>{data.mechanismPlainEnglish}</p>
         </section>
         <section>
-          <h3>Dexter's conserved ledger</h3>
+          <h3>With Dexter</h3>
           <p>{data.dexterImpactPlainEnglish}</p>
         </section>
       </div>

@@ -7,15 +7,15 @@ import { firstYear, lastYear, money } from "./model";
 import UnderlineSwitch from "./UnderlineSwitch";
 
 const views = (Object.keys(CAMERA_VIEWS) as CameraView[]).map(id => ({
-  id, label: CAMERA_VIEWS[id], detail: `Frame ${CAMERA_VIEWS[id]}`,
+  id, label: CAMERA_VIEWS[id], detail: `Show ${CAMERA_VIEWS[id]}`,
   short: { diorama: "3D", basement: "Basement", map: "Map" }[id],
 }));
 
 const markers: Record<number, string> = {
-  2026: "Locked",
-  2027: "Dexter On",
-  2028: "Peak",
-  2029: "NVDA",
+  2026: "Signed contracts",
+  2027: "New lending begins",
+  2028: "Broadcom stress test",
+  2029: "NVIDIA stress test",
 };
 
 interface TimelineProps {
@@ -24,6 +24,7 @@ interface TimelineProps {
   regimeSwitch: ReactNode;
   view: CameraView;
   onView: (view: CameraView) => void;
+  onEvents: () => void;
   controlsOpen: boolean;
   onControls: () => void;
   isPlaying: boolean;
@@ -33,16 +34,18 @@ interface TimelineProps {
 
 function headline(f: YearlyFrame) {
   const breach = f.dominoEvents.find(event => event.includes("BREACH"));
-  if (breach) return `${breach.startsWith("BROADCOM") ? "Broadcom" : "Nvidia"} breach at hY ${f.hY.toFixed(3)}`;
-  if (f.orclRevolverFrozen) return `Oracle ICR ${f.orclIcr.toFixed(2)}x – revolver frozen`;
-  if (f.crwvDdtl45ResizeUsdB) return `CoreWeave DSCR ${f.crwvProjDscr.toFixed(2)}x – loan resized`;
-  if (f.year === firstYear) return "Signed contracts locked";
+  if (breach) return `${breach.startsWith("BROADCOM") ? "Broadcom" : "NVIDIA"} runs short of cash`;
+  if (f.orclRevolverFrozen) return "Oracle's $10B credit line freezes";
+  if (f.crwvDdtl45ResizeUsdB) return "Lenders cut CoreWeave's loan";
+  if (f.year === firstYear) return "Signed contracts stay in place";
   if (f.year === 2027 && f.activeRegime === "cf2_full_dexter") return "Dexter caps new guarantees";
-  if (f.year === 2027 && f.activeRegime === "cf1_micro_only") return "Stage 2 dilution begins";
-  return f.dominoEvents[0] ?? `SPV spread ${Math.round(f.spvSpreadBps)} bps`;
+  if (f.year === 2027 && f.activeRegime === "cf1_micro_only") return "Lenders share uncapped guarantees";
+  if (f.insDrainUsdB >= 10) return `Insurers take a ${money(f.insDrainUsdB)} capital hit`;
+  if (f.bullwhipStrandedUsdB >= 12) return `${money(f.bullwhipStrandedUsdB)} in unused chip orders`;
+  return `${f.year} losses: ${money(f.yearLossesUsdB)}`;
 }
 
-function DominoTicker({ frame, result, view }: Pick<TimelineProps, "frame" | "result" | "view">) {
+function DominoTicker({ frame, result, view, onEvents }: Pick<TimelineProps, "frame" | "result" | "view" | "onEvents">) {
   const root = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -75,7 +78,7 @@ function DominoTicker({ frame, result, view }: Pick<TimelineProps, "frame" | "re
   return (
     <section ref={root} className="domino-feed" data-expanded={expanded} aria-label={`${year} domino events`}>
       <button ref={trigger} className="feed-header" aria-expanded={expanded} aria-controls="year-events"
-        onClick={() => setExpanded(!expanded)}>
+        onClick={() => { onEvents(); setExpanded(!expanded); }}>
         <strong>{dominoEvents.length} <span>{dominoEvents.length === 1 ? "event" : "events"}</span></strong>
         <span className="event-summary">{summary}</span>
         <ChevronUp size={16} />
@@ -105,7 +108,7 @@ function DominoTicker({ frame, result, view }: Pick<TimelineProps, "frame" | "re
 }
 
 export default function TimelineBar({
-  frame, result, regimeSwitch, view, onView, controlsOpen, onControls, isPlaying, onPlay, onYear,
+  frame, result, regimeSwitch, view, onView, onEvents, controlsOpen, onControls, isPlaying, onPlay, onYear,
 }: TimelineProps) {
   const { year } = frame;
   const finished = year === lastYear;
@@ -162,7 +165,7 @@ export default function TimelineBar({
           ))}
         </div>
       </section>
-      <DominoTicker frame={frame} result={result} view={view} />
+      <DominoTicker frame={frame} result={result} view={view} onEvents={onEvents} />
     </footer>
   );
 }

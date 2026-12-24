@@ -2,7 +2,7 @@ import { SCENARIO_PRESETS, SECTOR_LABELS, SECTORS } from "../engine/edgarData";
 import type { SimulationInputParams, SimulationResult } from "../engine/types";
 import { northRail, type ScenePhoto } from "../scene/camera";
 import { CAMERA_VIEWS, cumulativeLoss, type CameraView } from "../scene/layout";
-import { appName, lastYear, money, regimes, wordmark } from "./model";
+import { appName, lastYear, money, rateChange, regimes, sectorName, wordmark } from "./model";
 
 export interface ShareView {
   params: SimulationInputParams;
@@ -13,20 +13,20 @@ export interface ShareView {
 }
 
 const ipo = {
-  pre_ipo: "pre-IPO burn",
-  post_ipo_fixed: "fixed post-IPO burn",
-  post_ipo_scaled: "1.6x post-IPO burn",
+  pre_ipo: "Anthropic stays private",
+  post_ipo_fixed: "Anthropic goes public and keeps its budget",
+  post_ipo_scaled: "Anthropic goes public and spends 1.6x as much",
 };
 export function describeView({ params: p, year, result, baseline, camera }: ShareView, link: string) {
   const scenario = SCENARIO_PRESETS.find(s => s.id === p.scenarioId)?.shortLabel ?? "Custom";
   const regime = regimes.find(r => r.id === result.regime)!.label;
   const lossChange = result.totalLossesUsdB - baseline.totalLossesUsdB;
   const delta = `${lossChange > 0 ? "+" : ""}${money(lossChange)}`;
-  const rate = `${p.rateShockBps > 0 ? "+" : ""}${p.rateShockBps} bps`;
+  const rate = `interest rates ${rateChange(p.rateShockBps)}`;
   const bonds = p.bondMarketsClosed2829 ? "bonds frozen" : "bonds open";
   const exports = p.exportShock ? "export shock" : "normal exports";
   const post = [
-    `${scenario}, ${year}. ${regime}: ${money(result.totalLossesUsdB)} in modeled 7-year losses${lossChange ? ` (${delta} vs baseline)` : ""}.`,
+    `${scenario}, ${year}. ${regime}: ${money(result.totalLossesUsdB)} in modeled 7-year losses${lossChange ? ` (${delta} vs Today)` : ""}.`,
     `${p.revenueMultiplier.toFixed(2)}x AI revenue, ${p.plannedGw2032} GW, ${p.gpuLife.toFixed(1)}-year GPUs, ${rate}, ${bonds}, ${exports}, ${ipo[p.anthropicIpoMode]}.`,
     link,
   ].join("\n");
@@ -70,7 +70,7 @@ function drawViewport(ctx: Context, source: ScenePhoto, view: Card) {
       ctx.stroke();
       ctx.font = inter(19, 540);
       ctx.fillStyle = ink;
-      ctx.fillText(SECTOR_LABELS[label.id].short, x, y);
+      ctx.fillText(sectorName(label.id), x, y);
       ctx.font = mono(17);
       ctx.fillStyle = label.color;
       ctx.fillText(label.reading, x, y + 24);
@@ -128,7 +128,7 @@ export async function renderShareCard(view: Card, source: ScenePhoto | null) {
   ctx.fillStyle = muted;
   ctx.font = inter(25);
   ctx.letterSpacing = "-0.4px";
-  const focus = source?.focus ? `${SECTOR_LABELS[source.focus].short} · ` : "";
+  const focus = source?.focus ? `${sectorName(source.focus)} · ` : "";
   ctx.fillText(`${focus}${CAMERA_VIEWS[view.camera]} · ${year}`, 1556, 62);
   ctx.fillStyle = rule;
   ctx.fillRect(44, 118, 1512, 1);
@@ -152,15 +152,15 @@ export async function renderShareCard(view: Card, source: ScenePhoto | null) {
   if (r.regime !== "baseline") {
     ctx.fillStyle = lossChange > 0 ? red : lossChange < 0 ? mint : muted;
     ctx.font = mono(20);
-    ctx.fillText(`${delta} vs Baseline`, 44, 457);
+    ctx.fillText(`${delta} vs Today`, 44, 457);
   }
   const metrics = [
     year === lastYear ? ["Built by 2032", `${r.realizedGw2032.toFixed(1)} GW`, ink] :
       [`Through ${year}`, money(cumulativeLoss(r.yearlyTrace, year)), ink],
-    ["Injections", money(r.totalInjectionsUsdB), ink],
-    ["Peak insurer drain", money(r.peakInsurerDrainUsdB), ink],
-    ["Broadcom FY28", r.avgoRealizedBreach ? "Breach" : "Solvent", r.avgoRealizedBreach ? red : mint],
-    ["Nvidia FY29", r.nvdaRealizedBreach ? "Breach" : "Solvent", r.nvdaRealizedBreach ? red : mint],
+    ["Cash injections", money(r.totalInjectionsUsdB), ink],
+    ["Peak insurer hit", money(r.peakInsurerDrainUsdB), ink],
+    ["Broadcom 2027–28", r.avgoRealizedBreach ? "Breach" : "Solvent", r.avgoRealizedBreach ? red : mint],
+    ["NVIDIA 2029–30", r.nvdaRealizedBreach ? "Breach" : "Solvent", r.nvdaRealizedBreach ? red : mint],
   ];
   metrics.forEach(([name, value, color], i) => {
     const y = 543 + i * 65;

@@ -19,6 +19,18 @@ import { firstYear, lastYear, permalink, phoneView, readView, regimes, type Moda
 const Scene = memo(ContagionCanvas3D);
 const compactView = "(max-width: 1000px), (max-height: 540px)";
 const compact = () => window.matchMedia(compactView).matches;
+const walkthroughKey = "dexter:walkthrough";
+
+// Decide once, before the first frame and before permalink synchronization.
+function landing() {
+  const { pathname, search } = window.location;
+  let visited = false;
+  try {
+    visited = window.sessionStorage.getItem(walkthroughKey) === "seen";
+  } catch { /* Storage can be disabled in embedded browsers. */ }
+  const start = pathname === "/" && search === "" && !visited;
+  return { ...readView(search), ...(start ? beats[0] : {}), start, visited };
+}
 
 // Keep the scene's layout measurements out of the synchronous loss update.
 // Defer the frame and its backing comparison together, never pointer inputs.
@@ -29,7 +41,7 @@ function Network({ frame, comparison, result, ...interactions }: ComponentProps<
 }
 
 export default function App() {
-  const [initial] = useState(() => readView(window.location.search));
+  const [initial] = useState(landing);
   const [params, setParams] = useState(initial.params);
   const [regime, setRegime] = useState<RegimeId>(initial.regime);
   const [year, setYear] = useState<number>(initial.year);
@@ -42,14 +54,17 @@ export default function App() {
   const [narrow, setNarrow] = useState(compact);
   const [phone, setPhone] = useState(() => window.matchMedia(phoneView).matches);
   const [modal, setModal] = useState<ModalId | null>(null);
-  const [tour, setTour] = useState<number | null>(null);
-  const touring = tour !== null;
-  const drawer = touring && narrow ? null : selected;
+  const [tour, setTour] = useState<number | null>(initial.start ? 0 : null);
+  const [leaving, setLeaving] = useState(false);
+  const [visited, setVisited] = useState(initial.visited);
+  const [hint, setHint] = useState(false);
+  const touring = tour !== null && !leaving;
 
   // The engine runs all three architectures at once. Changing the year or
   // architecture is a lookup, even during playback.
   const comparison = useMemo(() => runThreeRegimeComparison(params), [params]);
-  const result = comparison[regimes.find(r => r.id === regime)!.result];
+  const resultFor = (id: RegimeId) => comparison[regimes.find(r => r.id === id)!.result];
+  const result = resultFor(regime);
   const frame = result.yearlyTrace[year - firstYear];
   const link = useMemo(() => permalink(params, regime, year, selected, view), [params, regime, year, selected, view]);
 
@@ -70,17 +85,40 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isPlaying, year]);
 
+  const exitTour = useCallback(() => {
+    if (!touring) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setTour(null);
+    else setLeaving(true);
+    setVisited(true);
+    setHint(true);
+    try {
+      window.sessionStorage.setItem(walkthroughKey, "seen");
+    } catch { /* Keep the in-memory state when storage is unavailable. */ }
+  }, [touring]);
+
+  // Release the scene's reserved space after the card fades out. All other
+  // inputs, including a new walkthrough, take effect immediately.
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => {
+      setTour(null);
+      setLeaving(false);
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
   const select = useCallback((sector: SectorId | null) => {
-    setTour(null);
+    exitTour();
     setSelected(sector);
     setHovered(null);
+    if (sector) setHint(false);
     if (sector && compact()) setControlsOpen(false);
-  }, []);
+  }, [exitTour]);
 
   function changeView(next: CameraView) {
     if (view === next && !selected) scene.current?.recenter();
     if (narrow) setControlsOpen(false);
-    setTour(null);
+    exitTour();
     setView(next);
     setSelected(null);
     setHovered(null);
@@ -98,7 +136,7 @@ export default function App() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || modal || event.defaultPrevented) return;
-      if (touring) setTour(null);
+      if (touring) exitTour();
       else if (selected) select(null);
       else setControlsOpen(false);
     }
@@ -117,23 +155,26 @@ export default function App() {
       viewport.removeEventListener("change", onResize);
       portrait.removeEventListener("change", onResize);
     };
-  }, [modal, touring, selected, select]);
+  }, [modal, touring, selected, select, exitTour]);
 
   function visit(index: number) {
-    const { year, regime, mode, sector } = beats[index];
+    const beat = beats[index];
     setPlaying(false);
     setControlsOpen(false);
-    setParams({ ...defaultParamsFromPreset("T2_2028_2029_Credit_Crunch"), anthropicIpoMode: mode });
-    setRegime(regime);
-    setYear(year);
-    setView(beats[index].view ?? "diorama");
-    setSelected(sector);
+    if (!touring) setParams(defaultParamsFromPreset());
+    if (view === beat.view && !selected) scene.current?.recenter();
+    setRegime(beat.regime);
+    setYear(beat.year);
+    setView(beat.view);
+    setSelected(null);
     setHovered(null);
+    setHint(false);
+    setLeaving(false);
     setTour(index);
   }
 
   function seek(next: number) {
-    setTour(null);
+    exitTour();
     setPlaying(false);
     setYear(next);
   }
@@ -146,8 +187,8 @@ export default function App() {
   }
 
   const regimeSwitch = (
-    <UnderlineSwitch className="regime-switch" label="Credit architecture" choices={regimes}
-      value={regime} onChange={next => { setTour(null); setRegime(next); }} />
+    <UnderlineSwitch className="regime-switch" label="Credit rules" choices={regimes}
+      value={regime} onChange={next => { exitTour(); setRegime(next); }} />
   );
 
   return (
@@ -156,20 +197,28 @@ export default function App() {
         regimeSwitch={!phone && regimeSwitch}
         onOpen={openModal}
         touring={touring}
-        onTour={() => touring ? setTour(null) : visit(0)}
+        visited={visited}
+        onTour={() => touring ? exitTour() : visit(0)}
       />
-      {touring && (
-        <GuidedTour
-          step={tour}
-          result={result}
-          baseline={comparison.baseline}
-          onStep={visit}
-          onExit={() => setTour(null)}
-        />
-      )}
       <div className="stage">
         <div className="scene-viewport" inert={narrow && controlsOpen}>
-          <LossFigure result={result} baseline={comparison.baseline} onCompare={() => openModal("monte-carlo")} />
+          {tour !== null && (
+            <GuidedTour
+              step={tour}
+              leaving={leaving}
+              result={resultFor(beats[tour].regime)}
+              baseline={comparison.baseline}
+              onStep={visit}
+              onExit={exitTour}
+            />
+          )}
+          <LossFigure
+            result={result}
+            baseline={comparison.baseline}
+            onCompare={() => openModal("monte-carlo")}
+            hint={hint && !controlsOpen && !selected && tour === null ? (phone ? "Tap" : "Click") : null}
+            onDismissHint={() => setHint(false)}
+          />
           <Network
             frame={frame}
             comparison={comparison}
@@ -180,6 +229,7 @@ export default function App() {
             hoveredSector={hovered}
             onSelectSector={select}
             onHoverSector={setHovered}
+            onOrbit={touring ? exitTour : undefined}
             isPlaying={isPlaying}
           />
         </div>
@@ -199,7 +249,7 @@ export default function App() {
           onClose={() => setControlsOpen(false)}
         />}
         <FilingXRayDrawer
-          sector={drawer}
+          sector={selected}
           frame={frame}
           comparison={comparison}
           result={result}
@@ -212,6 +262,7 @@ export default function App() {
         regimeSwitch={phone && regimeSwitch}
         view={view}
         onView={changeView}
+        onEvents={exitTour}
         controlsOpen={controlsOpen}
         onControls={() => {
           if (narrow || touring) select(null);
@@ -220,7 +271,7 @@ export default function App() {
         isPlaying={isPlaying}
         onYear={seek}
         onPlay={() => {
-          setTour(null);
+          exitTour();
           if (year === lastYear) setYear(firstYear);
           setPlaying(!isPlaying);
         }}

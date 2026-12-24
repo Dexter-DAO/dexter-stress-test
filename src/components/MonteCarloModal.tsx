@@ -4,8 +4,8 @@ import ResearchDialog from "./ResearchDialog";
 
 const metrics = [
   { key: "lossesUsdB", label: "System losses" },
-  { key: "injectionsUsdB", label: "Distress injections" },
-  { key: "insurerDrainUsdB", label: "Peak insurer drain" },
+  { key: "injectionsUsdB", label: "Cash injections" },
+  { key: "insurerDrainUsdB", label: "Peak insurer hit" },
 ] as const;
 const rates = [
   { key: "avgoBreachPct", label: "AVGO" },
@@ -37,13 +37,13 @@ function Whisker({ range, max }: { range: Range; max: number }) {
 export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
   return (
     <ResearchDialog
-      title="500-path Monte Carlo"
-      subtitle={`Track 15.3 v3.1 · Fixed seed ${mc.seed}`}
+      title={`Monte Carlo: ${mc.nPaths} simulations`}
+      subtitle="Each simulation tests all three sets of credit rules against the same market conditions."
       onClose={onClose}
     >
       <section className="mc-summary">
-        <h3>Full Dexter cut losses in {lowerCount} of {mc.nPaths} paths</h3>
-        <p>Losses averaged ${mc.cf2MeanSavingsUsdB.toFixed(2)}B ({average}%) below Baseline. Micro-Only raised losses in {mc.cf1WorsensPct}% of paths.</p>
+        <h3>With Dexter, losses fell in {lowerCount} of {mc.nPaths} simulations</h3>
+        <p>Average losses were ${mc.cf2MeanSavingsUsdB.toFixed(2)}B ({average}%) lower than under today's credit rules. Uncapped Credit raised losses in {mc.cf1WorsensPct}% of simulations.</p>
       </section>
       <div className="mc-legend">
         <span>USD billions</span>
@@ -112,7 +112,7 @@ export default function MonteCarloModal({ onClose }: { onClose: () => void }) {
       </table>
       <details className="methodology">
         <summary>Methodology and sources</summary>
-        <p>All three systems face the same 500 correlated paths. The model holds signed contracts fixed through 2026 and changes credit terms starting in 2027. The sliders affect only the interactive simulation.</p>
+        <p>Track 15.3 v3.1 uses a fixed seed ({mc.seed}). The model holds signed contracts fixed through 2026 and changes credit terms starting in 2027. The sliders affect only the interactive simulation.</p>
         <p>Zero lookahead: the model sets one exposure cap using December 2026 balance sheets before it runs any path.</p>
         <p>A breach occurs when annual stress exceeds the firm's modeled solvency threshold. Broadcom's test covers FY27–28 and Nvidia's covers FY29–30.</p>
         <p>60 Documents / 51 SEC Filings · <a href="https://dexter.cash/research" target="_blank" rel="noreferrer">Dexter research</a></p>
