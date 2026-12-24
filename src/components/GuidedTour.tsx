@@ -17,29 +17,29 @@ const paths = (percent: number) =>
 
 export const beats: Beat[] = [
   {
-    title: "The AI Economy on One Table",
+    title: "The Map",
     year: 2026, regime: "baseline", view: "diorama",
-    caption: () => "The buildings represent NVIDIA, Oracle, CoreWeave, Apollo, JPMorgan and their peers. The lines trace leases, chip orders and loan guarantees from 51 SEC filings. Choose Next to see what happens when credit dries up.",
+    caption: () => "Every landmark is a company from 51 SEC filings (NVIDIA, Oracle, CoreWeave, Apollo, JPMorgan), connected by the leases, chip orders, and credit guarantees behind the AI buildout.",
   },
   {
-    title: "When 2028 Hits",
+    title: "2028 Credit Crunch",
     year: 2028, regime: "baseline", view: "diorama",
-    caption: r => `In this scenario, AI revenue growth slows and bond markets freeze. Oracle loses access to its $10B credit line and insurers lose $${Math.round(r.peakInsurerDrainUsdB)}B in capital. Seven-year losses reach ${money(r.totalLossesUsdB)}. Select any building to see its SEC filings.`,
+    caption: r => `When AI revenue slows and bond markets freeze in 2028, Oracle's $10B revolver locks up, insurers lose $${Math.round(r.peakInsurerDrainUsdB)}B in surplus, and seven-year losses reach ${money(r.totalLossesUsdB)}. Click any district to read the underlying filings.`,
   },
   {
-    title: "Why Uncapped Credit Backfires",
+    title: "Uncapped Credit",
     year: 2028, regime: "cf1_micro_only", view: "diorama",
-    caption: (r, base) => `The red strands show several lenders counting on the same guarantee. Suppliers borrow faster, but Broadcom and NVIDIA run short of cash when the claims come due. Losses rise in ${paths(mc.cf1WorsensPct)}. The extra cost here is ${money(r.totalLossesUsdB - base.totalLossesUsdB)}.`,
+    caption: (r, base) => `Faster supply-chain credit without a shared cap per guarantor makes the crash worse in ${paths(mc.cf1WorsensPct)}. Multiple lenders count on the same backing, pushing Broadcom and NVIDIA short of cash and adding ${money(r.totalLossesUsdB - base.totalLossesUsdB)} in losses.`,
   },
   {
-    title: "Look Underneath the Table",
+    title: "The Loss Basement",
     year: 2032, regime: "baseline", view: "basement",
-    caption: () => "Each dark tower shows one sector's losses under today's rules, one floor per year from 2026 to 2032. Deeper floors mean bigger losses on the same dollar scale. Select Loss Basement or drag below the horizon to return here.",
+    caption: () => "Beneath the table, each dark tower stacks a sector's cumulative losses one floor per year from 2026 through 2032. You can orbit underneath the table at any time.",
   },
   {
-    title: "Flip Dexter On",
+    title: "With Dexter",
     year: 2032, regime: "cf2_full_dexter", view: "basement",
-    caption: (r, base) => `Lenders cap each backer's total guarantees. Reserves earn Treasury interest. The $989M Delta Forge escrow tank drains as the arcs turn green. Losses fall ${money(base.totalLossesUsdB - r.totalLossesUsdB)} here, with savings in ${paths(mc.cf2ReducesPct)}. Drag the timeline, pick a building or try Controls.`,
+    caption: (r, base) => `Capping total guarantees per backer across lenders while keeping reserves invested in Treasuries drains the $989M Delta Forge escrow tank, turns the guarantee arcs green, and cuts losses by ${money(base.totalLossesUsdB - r.totalLossesUsdB)} (with savings in ${paths(mc.cf2ReducesPct)}).`,
   },
 ];
 

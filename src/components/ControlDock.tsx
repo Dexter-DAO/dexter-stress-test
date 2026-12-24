@@ -91,7 +91,7 @@ export default function ControlDock({
   return (
     <aside className="control-dock" id="stress-controls" aria-label="Stress controls">
       <div className="dock-header">
-        <h2>Stress controls</h2>
+        <h2>Stress Controls</h2>
         <button className="reset-all" onClick={() => onChange(defaults)} title="Reset the current preset">Reset</button>
         <button ref={close} className="icon-btn" aria-label="Close stress controls" title="Close (Esc)" onClick={onClose}>
           <X size={20} />
@@ -167,7 +167,7 @@ export default function ControlDock({
           ))}
         </div>
         <div className="sector-jump" role="group" aria-label="Sector X-ray">
-          <h3>Sector stress in {frame.year}</h3>
+          <h3>Sector Stress in {frame.year}</h3>
           <div>
             {SECTORS.map(id => (
               <button
